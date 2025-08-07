@@ -166,6 +166,15 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         var actualDamage = attack.damage
         var messagePrefix = "" // To prepend ability messages
 
+        // --- Koalemos Special Ability (Attacker) ---
+        if (attackerCard.name == "Koalemos" && attack.name == "Punch") {
+            val numPunches = Random.nextInt(1, 11) // Generates a number from 1 to 10
+            actualDamage = numPunches * 10
+            messagePrefix += "${attackerCard.name} (Koalemos) unleashes $numPunches random punches! "
+            Log.d("SpecialAbility", "Koalemos attacked with $numPunches punches, total damage: $actualDamage")
+        }
+        // --- End Koalemos Special Ability ---
+
         // --- Alexiores Special Ability ---
         if (defenderCard.name == "Alexiores") {
             val reduction = 20
