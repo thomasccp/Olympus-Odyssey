@@ -163,15 +163,28 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             return
         }
 
-        Log.d("GameLogic", "${attackerCard.name} (Player ${attackerPlayer}) attacks ${defenderCard.name} with ${attack.name} for ${attack.damage} damage.")
-        defenderCard.takeDamage(attack.damage)
+        var actualDamage = attack.damage
+        var messagePrefix = "" // To prepend ability messages
 
-        damageDisplayValue = attack.damage
+        // --- Alexiores Special Ability ---
+        if (defenderCard.name == "Alexiores") {
+            val reduction = 20
+            actualDamage = (actualDamage - reduction).coerceAtLeast(0)
+            messagePrefix = "${defenderCard.name} (Alexiores) reduces damage by $reduction! "
+            Log.d("SpecialAbility", "Alexiores defended. Original damage: ${attack.damage}, Reduced to: $actualDamage")
+        }
+        // --- End Alexiores Special Ability ---
+
+        Log.d("GameLogic", "${attackerCard.name} (Player ${attackerPlayer}) attacks ${defenderCard.name} with ${attack.name} for $actualDamage damage (original: ${attack.damage}).")
+        defenderCard.takeDamage(actualDamage)
+
+        damageDisplayValue = actualDamage
         damageDisplayPlayer = if (attackerPlayer == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
         showDamageDisplay = true
 
         Log.d("GameLogic", "${defenderCard.name} HP after attack: ${defenderCard.hp}")
-        gameMessage = "${attackerCard.name} used ${attack.name} on ${defenderCard.name}, dealing ${attack.damage} damage! ${defenderCard.name} HP: ${defenderCard.hp}"
+        // Update game message to include the prefix if any ability was triggered
+        gameMessage = messagePrefix + "${attackerCard.name} used ${attack.name} on ${defenderCard.name}, dealing $actualDamage damage! ${defenderCard.name} HP: ${defenderCard.hp}"
         gameState = GameState.ROUND_PROCESSING
     }
 
