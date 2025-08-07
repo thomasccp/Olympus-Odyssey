@@ -112,47 +112,65 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         Log.d("GameSetup", "P1 Hand: ${player1Hand.size}, P2 Hand: ${player2Hand.size}. Mode: $gameMode")
     }
 
+// Inside CardGameScreen composable
+
     fun playerSelectsCard(player: Player, cardIndexInHand: Int) {
         val hand = if (player == Player.PLAYER1) player1Hand else player2Hand
         if (cardIndexInHand < 0 || cardIndexInHand >= hand.size) {
-            Log.e("GameLogic", "Invalid card index selected: $cardIndexInHand for $player by $player")
+            Log.e("GameLogic", "Invalid card index: $cardIndexInHand for hand size: ${hand.size}")
             return
         }
-        val selectedCard = hand.removeAt(cardIndexInHand)
+        val selectedCardOriginal = hand.removeAt(cardIndexInHand)
+        val activeCard = selectedCardOriginal.copy() // Ensure .copy() is working
 
         if (player == Player.PLAYER1) {
-            player1CurrentCard = selectedCard
-            Log.d("GameLogic", "Player 1 selected ${selectedCard.name}")
+            player1CurrentCard = activeCard
             if (player2CurrentCard == null && player2Hand.isNotEmpty()) {
+                // P1 selected. P2 has not selected yet (initial setup OR P2 also needs to replace after P1 just replaced).
+                // Next state is for P2 to select.
                 gameState = GameState.PLAYER2_SELECT_CARD
-                currentTurn = Player.PLAYER2
-                gameMessage = if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI) is choosing a card..." else "Player 2, select your card."
+                // currentTurn remains as it was (e.g., P1 if initial setup, meaning P1 will attack first once P2 selects.
+                // Or if P1 was replacing, processRoundEnd would have set currentTurn to P1).
+                gameMessage = if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI) is choosing..." else "Player 2, select card."
             } else if (player2CurrentCard != null) {
-                currentTurn = Player.PLAYER1 // P1 gets first attack if both have selected
+                // P1 selected, and P2 already has a card. Both players now have active cards.
+                // It's P1's turn to attack.
+                currentTurn = Player.PLAYER1 // Explicitly P1's turn to attack
                 gameState = GameState.PLAYER1_TURN
-                gameMessage = "Player 1's Turn. ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
-            } else if (player2Hand.isEmpty()) {
-                gameMessage = "Player 1 wins! Player 2 has no cards to select."
+                gameMessage = "P1 Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+            } else { // P2 has no current card and no hand (e.g. P1 selected, P2 ran out). P1 might win.
+                gameMessage = "Player 1 wins! Player 2 has no cards left."
                 gameState = GameState.GAME_OVER
             }
         } else { // Player.PLAYER2 (or AI)
-            player2CurrentCard = selectedCard
-            Log.d("GameLogic", "${if(gameMode == GameMode.PLAYER_VS_AI && player == Player.PLAYER2) "AI" else "Player 2"} selected ${selectedCard.name}")
-            if (player1CurrentCard == null && player1Hand.isNotEmpty()) {
-                // Should not happen if P1 selects first.
-                gameState = GameState.PLAYER1_SELECT_CARD
-                currentTurn = Player.PLAYER1
-                gameMessage = "Player 1, select your card."
-            } else if (player1CurrentCard != null) {
-                currentTurn = Player.PLAYER1 // P1 always starts attack phase
-                gameState = GameState.PLAYER1_TURN
-                gameMessage = "Player 1's Turn. ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
-            } else if (player1Hand.isEmpty()){
-                gameMessage = "${if(gameMode == GameMode.PLAYER_VS_AI && player == Player.PLAYER2) "AI" else "Player 2"} wins! Player 1 has no cards to select."
+            player2CurrentCard = activeCard
+            if (player1CurrentCard != null) {
+                // P2 selected, and P1 already has a card. Both players now have active cards.
+                // 'currentTurn' at this point was set by:
+                // 1. P1 selecting first in initial setup (currentTurn would be P1, as P1 initiated and is due to attack).
+                // 2. processRoundEnd after P2's card was defeated (currentTurn would be P2, as P2 selected replacement and is due to attack).
+                // This 'currentTurn' correctly dictates whose turn it is to attack.
+                if (currentTurn == Player.PLAYER1) {
+                    gameState = GameState.PLAYER1_TURN
+                    gameMessage = "P1 Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+                } else { // currentTurn == Player.PLAYER2
+                    gameState = GameState.PLAYER2_TURN
+                    gameMessage = "P2 Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+                }
+            } else if (player1Hand.isEmpty()) { // P1 has no card and no hand left. P2 might win.
+                gameMessage = "${if(gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"} wins! Player 1 has no cards to select."
                 gameState = GameState.GAME_OVER
+            } else {
+                // P2 selected. P1 has no current card but has cards in hand.
+                // This means P1 needs to select. (e.g. P2 selected first in initial setup, or P1's card was defeated).
+                gameState = GameState.PLAYER1_SELECT_CARD
+                currentTurn = Player.PLAYER1 // P1's responsibility to select
+                gameMessage = "Player 1, select your card."
             }
         }
     }
+
+
 
     fun handleAttack(attackerCard: Card, defenderCard: Card, attack: Card.Attack) {
         val attackerPlayer = currentTurn // Assuming currentTurn is correctly set to the attacker
@@ -455,36 +473,58 @@ fun PlayerArea(
         Text(text = "Hand: ${hand.size}", style = MaterialTheme.typography.bodySmall)
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Card selection UI only if not AI controlled or it's Player 1
-        if (!isAiControlled || player == Player.PLAYER1) {
-            if ((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1 && isCurrentTurn) ||
-                (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && isCurrentTurn)) {
-                Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth().height(130.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    itemsIndexed(hand) { index, cardInHand ->
-                        Box(
-                            modifier = Modifier
-                                .clickable { onCardSelectedFromHand(index) }
-                                .padding(vertical = 4.dp)
-                        ) {
-                            CardImage(
-                                card = cardInHand,
-                                modifier = Modifier.size(width = 70.dp, height = 105.dp)
-                            )
-                        }
+        // --- Card Selection UI ---
+        // Player 1's turn to select a card
+        if (gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) {
+            Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(130.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                itemsIndexed(hand) { index, cardInHand ->
+                    Box(
+                        modifier = Modifier
+                            .clickable { onCardSelectedFromHand(index) }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        CardImage(
+                            card = cardInHand,
+                            modifier = Modifier.size(width = 70.dp, height = 105.dp)
+                        )
                     }
                 }
             }
-        } else if (isAiControlled && player == Player.PLAYER2 &&
-            (gameState == GameState.PLAYER2_SELECT_CARD && isCurrentTurn)) {
-            // Optionally show a placeholder or "AI thinking" for card selection row
+        }
+        // Player 2's (human) turn to select a card
+        else if (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled) {
+            Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().height(130.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                itemsIndexed(hand) { index, cardInHand ->
+                    Box(
+                        modifier = Modifier
+                            .clickable { onCardSelectedFromHand(index) }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        CardImage(
+                            card = cardInHand,
+                            modifier = Modifier.size(width = 70.dp, height = 105.dp)
+                        )
+                    }
+                }
+            }
+        }
+        // AI's turn to select a card (just a message, actual selection by LaunchedEffect)
+        else if (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && isAiControlled) {
             Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier.height(130.dp).wrapContentHeight())
         }
+
 
 
         currentCard?.let { card ->
