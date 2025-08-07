@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import kotlin.random.Random // For AI logic
 
@@ -340,7 +341,9 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
         Column(
-            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceAround
         ) {
@@ -349,7 +352,9 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 
             if (gameState != GameState.PRE_GAME && gameMode != null) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.Top
                 ) {
@@ -404,19 +409,34 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                         Text("Play Again? (Select Mode)")
                     }
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-                        Button(onClick = {
-                            gameMode = GameMode.PLAYER_VS_PLAYER
-                            startGameLogic()
-                        }) {
-                            Text("Play vs Human")
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(onClick = {
-                            gameMode = GameMode.PLAYER_VS_AI
-                            startGameLogic()
-                        }) {
-                            Text("Play vs AI")
+                    Box(
+                        modifier = Modifier.fillMaxSize(), // Box will take the entire screen area
+                        contentAlignment = Alignment.BottomCenter // Center the content (Column with buttons)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.title_image), // Make sure R.drawable.title_image is your actual image
+                            contentDescription = "App Title Background", // Changed description for a background image
+                            modifier = Modifier.fillMaxSize(), // Image fills the entire Box
+                            contentScale = ContentScale.Crop // Crop to fill bounds, maintaining aspect ratio
+                        )
+                        Column( // This Column will be overlaid on top of the image
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 48.dp) // Padding for the buttons area
+                        ) {
+                            Button(onClick = {
+                                gameMode = GameMode.PLAYER_VS_PLAYER
+                                startGameLogic()
+                            }) {
+                                Text("Play vs Human")
+                            }
+                            Spacer(modifier = Modifier.height(16.dp)) // A bit more space
+                            Button(onClick = {
+                                gameMode = GameMode.PLAYER_VS_AI
+                                startGameLogic()
+                            }) {
+                                Text("Play vs AI")
+                            }
                         }
                     }
                 }
@@ -466,7 +486,9 @@ fun PlayerArea(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top,
-        modifier = modifier.padding(8.dp).fillMaxHeight()
+        modifier = modifier
+            .padding(8.dp)
+            .fillMaxHeight()
     ) {
         Text(text = if (isAiControlled && player == Player.PLAYER2) "Player 2 (AI)" else player.name.toString(), style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(4.dp))
@@ -479,7 +501,9 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(130.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -502,7 +526,9 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(130.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -522,7 +548,9 @@ fun PlayerArea(
         }
         // AI's turn to select a card (just a message, actual selection by LaunchedEffect)
         else if (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && isAiControlled) {
-            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier.height(130.dp).wrapContentHeight())
+            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier
+                .height(130.dp)
+                .wrapContentHeight())
         }
 
 
@@ -541,7 +569,10 @@ fun PlayerArea(
                         color = Color.Red,
                         modifier = Modifier
                             .offset(y = (-20).dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                                CircleShape
+                            )
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -561,7 +592,9 @@ fun PlayerArea(
                             card.attacks.forEach { attack ->
                                 Button(
                                     onClick = { onAttackSelected(attack) },
-                                    modifier = Modifier.padding(top = 4.dp).fillMaxWidth()
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .fillMaxWidth()
                                 ) {
                                     Text("${attack.name} (${attack.damage})")
                                 }
