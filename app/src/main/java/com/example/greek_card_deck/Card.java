@@ -1,54 +1,77 @@
 package com.example.greek_card_deck;
 
-// Card.java
+import java.util.List;
+import java.util.stream.Collectors;
+
 public class Card {
 
-    public enum Suit {
-        CLUBS, DIAMONDS, HEARTS, SPADES
+    public static class Attack {
+        private final String name;
+        private final int damage;
+
+        public Attack(String name, int damage) {
+            this.name = name;
+            this.damage = damage;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public int getDamage() {
+            return damage;
+        }
+
+        @Override
+        public String toString() {
+            return name + " (" + damage + " damage)";
+        }
     }
 
-    public enum Rank {
-        TWO, THREE, FOUR, FIVE, SIX, SEVEN, EIGHT, NINE, TEN, JACK, QUEEN, KING, ACE
+    private final String name;
+    private int hp; // Made hp mutable
+    private final List<Attack> attacks;
+
+    public Card(String name, int hp, List<Attack> attacks) {
+        if (attacks == null || attacks.isEmpty() || attacks.size() > 4) { // Allows 1 to 4 attacks
+            throw new IllegalArgumentException("A card must have between 1 and 4 attacks.");
+        }
+        this.name = name;
+        this.hp = hp;
+        this.attacks = attacks; // Assumes a defensive copy is made by the caller if necessary
     }
 
-    private final Suit suit;
-    private final Rank rank;
-
-    public Card(Suit suit, Rank rank) {
-        this.suit = suit;
-        this.rank = rank;
+    public String getName() {
+        return name;
     }
 
-    public Suit getSuit() {
-        return suit;
+    public int getHp() {
+        return hp;
     }
 
-    public Rank getRank() {
-        return rank;
+    public List<Attack> getAttacks() {
+        // Return a copy to prevent external modification of the internal list if it's mutable
+        // However, if attacks list is final and populated at construction, this might not be needed
+        // For simplicity now, returning direct reference. Consider defensive copies if issues arise.
+        return attacks;
+    }
+
+    public void takeDamage(int damageAmount) {
+        this.hp -= damageAmount;
+        if (this.hp < 0) {
+            this.hp = 0; // HP cannot be negative
+        }
+    }
+
+    public boolean isDefeated() {
+        return this.hp <= 0;
     }
 
     @Override
     public String toString() {
-        return rank + " of " + suit;
-    }
-
-    // Optional: For games where card values matter (e.g., Blackjack)
-    public int getValue() {
-        switch (rank) {
-            case TWO: return 2;
-            case THREE: return 3;
-            case FOUR: return 4;
-            case FIVE: return 5;
-            case SIX: return 6;
-            case SEVEN: return 7;
-            case EIGHT: return 8;
-            case NINE: return 9;
-            case TEN: return 10;
-            case JACK:
-            case QUEEN:
-            case KING: return 10;
-            case ACE: return 11; // Or 1, depending on game rules
-            default: return 0; // Should not happen
-        }
+        String attacksString = attacks.stream()
+                                      .map(Attack::toString)
+                                      .collect(Collectors.joining(", "));
+        return name + " (HP: " + hp + ", Attacks: [" + attacksString + "])";
     }
 }

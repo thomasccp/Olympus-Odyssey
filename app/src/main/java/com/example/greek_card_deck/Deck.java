@@ -1,69 +1,124 @@
 package com.example.greek_card_deck;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-// Deck.java
 public class Deck {
-
     private List<Card> cards;
+    private int currentCardIndex;
 
     public Deck() {
         cards = new ArrayList<>();
-        // Populate the deck with 52 standard playing cards
-        for (Card.Suit suit : Card.Suit.values()) {
-            for (Card.Rank rank : Card.Rank.values()) {
-                cards.add(new Card(suit, rank));
-            }
-        }
-    }
+        currentCardIndex = 0;
 
-    public List<Card> getCards() {
-        return cards;
-    }
+        // Define 17 unique cards
+        List<Card> uniqueCards = Arrays.asList(
+            new Card("Alexiores", 100, Arrays.asList(
+                new Card.Attack("Punch", 70),
+                new Card.Attack("Kick", 80)
+            )),
+            new Card("Anicetus", 10, Arrays.asList(
+                new Card.Attack("Reflect", 0)
+            )),
+            new Card("Aphrodite", 80, Arrays.asList(
+                new Card.Attack("Love Distract", 50),
+                new Card.Attack("Attack", 30)
+            )),
+            new Card("Apollo", 80, Arrays.asList(
+                new Card.Attack("Charm", 50),
+                new Card.Attack("Bow", 40)
+            )),
+            new Card("Ares", 80, Arrays.asList(
+                new Card.Attack("Punch", 50),
+                new Card.Attack("Full Out Attack", 60)
+            )),
+            new Card("Artemis", 80, Arrays.asList(
+                new Card.Attack("Sword", 60),
+                new Card.Attack("Bow", 50)
+            )),
+            new Card("Athena", 90, Arrays.asList(
+                new Card.Attack("Wise Attack", 60),
+                new Card.Attack("Distracting Faint", 40)
+            )),
+            new Card("Brontomelos", 85, Arrays.asList(
+                new Card.Attack("None", 0)
+            )),
+            new Card("Eros", 70, Arrays.asList(
+                new Card.Attack("Love Bind", 60),
+                new Card.Attack("Punch", 40)
+            )),
+            new Card("Hades", 90, Arrays.asList(
+                new Card.Attack("Dead Army", 20),
+                new Card.Attack("Curse", 10)
+            )),
+            new Card("Hephaestus", 75, Arrays.asList(
+                new Card.Attack("Trap", 60),
+                new Card.Attack("Flamethrower", 40)
+            )),
+            new Card("Hercules", 80, Arrays.asList(
+                new Card.Attack("Punch", 100),
+                new Card.Attack("Kick", 160),
+                new Card.Attack("Rock", 190),
+                new Card.Attack("Headbutt", 180)
+            )),
+            new Card("Hermes", 90, Arrays.asList(
+                new Card.Attack("Dizzying Speed", 50),
+                new Card.Attack("Punch", 40)
+            )),
+            new Card("Koalemos", 150, Arrays.asList(
+                new Card.Attack("Punch", 10)
+            )),
+            new Card("Poseidon", 95, Arrays.asList(
+                new Card.Attack("Flood", 50),
+                new Card.Attack("Trident", 60),
+                new Card.Attack("Waterball", 10)
+            )),
+            new Card("Python", 180, Arrays.asList(
+                new Card.Attack("Bite", 150),
+                new Card.Attack("Whack", 100)
+            )),
+            new Card("Zeus", 100, Arrays.asList(
+                new Card.Attack("Big Bolt", 70),
+                new Card.Attack("Thunderbolt", 50)
+            ))
+        );
 
-    public int getSize() {
-        return cards.size();
-    }
+        // Add two of each unique card to the main deck
+        cards.addAll(uniqueCards);
+        cards.addAll(uniqueCards);
 
-    // You might want to add a method to check if the deck is empty
-    public boolean isEmpty() {
-        return cards.isEmpty();
+        shuffle(); // Shuffle upon creation
     }
 
     public void shuffle() {
         Collections.shuffle(cards);
+        currentCardIndex = 0; // Reset index after shuffle
     }
 
     public Card dealCard() {
-        if (isEmpty()) {
-            return null; // Or throw an exception, depending on your game's needs
+        if (currentCardIndex < cards.size()) {
+            return cards.get(currentCardIndex++);
         }
-        return cards.remove(0); // Removes the top card
+        return null; // No more cards to deal
     }
 
-    // You might also want a method to deal multiple cards
+    // Not strictly needed for the 2-player split but can be useful
     public List<Card> dealCards(int numberOfCards) {
-        List<Card> dealtCards = new ArrayList<>();
+        List<Card> dealt = new ArrayList<>();
         for (int i = 0; i < numberOfCards; i++) {
             Card card = dealCard();
             if (card != null) {
-                dealtCards.add(card);
+                dealt.add(card);
             } else {
-                // Deck is empty, stop dealing
-                break;
+                break; // Stop if no more cards
             }
         }
-        return dealtCards;
+        return dealt;
     }
 
-    @Override
-    public String toString() {
-        StringBuilder sb = new StringBuilder("Deck contains:\n");
-        for (Card card : cards) {
-            sb.append(card.toString()).append("\n");
-        }
-        return sb.toString();
+    public int getSize() {
+        return cards.size() - currentCardIndex;
     }
 }

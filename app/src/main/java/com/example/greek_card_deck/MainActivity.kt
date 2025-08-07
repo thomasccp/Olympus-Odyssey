@@ -5,34 +5,49 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.greek_card_deck.ui.theme.GreekCardDeckTheme
-import android.util.Log // For logging errors if image not found
+import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.delay
+import kotlin.random.Random // For AI logic
 
-// Import your Java classes
-import com.example.greek_card_deck.Card
-import com.example.greek_card_deck.Deck
+
+// Card and Deck classes are assumed to be in their respective files
+
+enum class Player { PLAYER1, PLAYER2 }
+enum class GameState {
+    PRE_GAME,
+    PLAYER1_SELECT_CARD,
+    PLAYER2_SELECT_CARD,
+    PLAYER1_TURN,
+    PLAYER2_TURN,
+    ROUND_PROCESSING,
+    GAME_OVER
+}
+
+enum class GameMode {
+    PLAYER_VS_PLAYER,
+    PLAYER_VS_AI
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,8 +55,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GreekCardDeckTheme {
-                // The main content of your app.
-                // We'll replace Greeting with our card game UI.
                 CardGameScreen()
             }
         }
@@ -50,131 +63,513 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun CardGameScreen(modifier: Modifier = Modifier) {
-    // 1. Create and manage your Deck state
-    // `remember` keeps the Deck instance across recompositions.
-    // `mutableStateOf` allows us to observe changes to the deck/cards and trigger UI updates.
-    val deck = remember { Deck() }
-    var dealtCard by remember { mutableStateOf<Card?>(null) } // To hold the currently dealt card
-    var cardsInHand by remember { mutableStateOf(listOf<Card>()) } // To hold multiple cards in a hand
+    val mainDeck = remember { Deck() }
+    var player1Hand by remember { mutableStateOf<MutableList<Card>>(mutableListOf()) }
+    var player2Hand by remember { mutableStateOf<MutableList<Card>>(mutableListOf()) }
+    var player1CurrentCard by remember { mutableStateOf<Card?>(null) }
+    var player2CurrentCard by remember { mutableStateOf<Card?>(null) }
+
+    var currentTurn by remember { mutableStateOf(Player.PLAYER1) }
+    var gameState by remember { mutableStateOf(GameState.PRE_GAME) }
+    var gameMessage by remember { mutableStateOf("Select Game Mode") }
+
+    var gameMode by remember { mutableStateOf<GameMode?>(null) }
+
+    var damageDisplayValue by remember { mutableStateOf<Int?>(null) }
+    var damageDisplayPlayer by remember { mutableStateOf<Player?>(null) }
+    var showDamageDisplay by remember { mutableStateOf(false) }
+
+    LaunchedEffect(showDamageDisplay) {
+        if (showDamageDisplay) {
+            delay(2000L)
+            showDamageDisplay = false
+        }
+    }
+
+    fun startGameLogic() {
+        mainDeck.shuffle()
+        val tempP1Hand = mutableListOf<Card>()
+        val tempP2Hand = mutableListOf<Card>()
+        for (i in 0 until 17) {
+            mainDeck.dealCard()?.let { tempP1Hand.add(it) }
+            mainDeck.dealCard()?.let { tempP2Hand.add(it) }
+        }
+        player1Hand = tempP1Hand
+        player2Hand = tempP2Hand
+        player1CurrentCard = null
+        player2CurrentCard = null
+        showDamageDisplay = false
+
+        if (player1Hand.isEmpty() || player2Hand.isEmpty()) {
+            gameMessage = "Error: Not enough cards to start."
+            gameState = GameState.GAME_OVER
+            return
+        }
+
+        currentTurn = Player.PLAYER1
+        gameState = GameState.PLAYER1_SELECT_CARD
+        gameMessage = "Player 1, select your card."
+        Log.d("GameSetup", "P1 Hand: ${player1Hand.size}, P2 Hand: ${player2Hand.size}. Mode: $gameMode")
+    }
+
+    fun playerSelectsCard(player: Player, cardIndexInHand: Int) {
+        val hand = if (player == Player.PLAYER1) player1Hand else player2Hand
+        if (cardIndexInHand < 0 || cardIndexInHand >= hand.size) {
+            Log.e("GameLogic", "Invalid card index selected: $cardIndexInHand for $player by $player")
+            return
+        }
+        val selectedCard = hand.removeAt(cardIndexInHand)
+
+        if (player == Player.PLAYER1) {
+            player1CurrentCard = selectedCard
+            Log.d("GameLogic", "Player 1 selected ${selectedCard.name}")
+            if (player2CurrentCard == null && player2Hand.isNotEmpty()) {
+                gameState = GameState.PLAYER2_SELECT_CARD
+                currentTurn = Player.PLAYER2
+                gameMessage = if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI) is choosing a card..." else "Player 2, select your card."
+            } else if (player2CurrentCard != null) {
+                currentTurn = Player.PLAYER1 // P1 gets first attack if both have selected
+                gameState = GameState.PLAYER1_TURN
+                gameMessage = "Player 1's Turn. ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+            } else if (player2Hand.isEmpty()) {
+                gameMessage = "Player 1 wins! Player 2 has no cards to select."
+                gameState = GameState.GAME_OVER
+            }
+        } else { // Player.PLAYER2 (or AI)
+            player2CurrentCard = selectedCard
+            Log.d("GameLogic", "${if(gameMode == GameMode.PLAYER_VS_AI && player == Player.PLAYER2) "AI" else "Player 2"} selected ${selectedCard.name}")
+            if (player1CurrentCard == null && player1Hand.isNotEmpty()) {
+                // Should not happen if P1 selects first.
+                gameState = GameState.PLAYER1_SELECT_CARD
+                currentTurn = Player.PLAYER1
+                gameMessage = "Player 1, select your card."
+            } else if (player1CurrentCard != null) {
+                currentTurn = Player.PLAYER1 // P1 always starts attack phase
+                gameState = GameState.PLAYER1_TURN
+                gameMessage = "Player 1's Turn. ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+            } else if (player1Hand.isEmpty()){
+                gameMessage = "${if(gameMode == GameMode.PLAYER_VS_AI && player == Player.PLAYER2) "AI" else "Player 2"} wins! Player 1 has no cards to select."
+                gameState = GameState.GAME_OVER
+            }
+        }
+    }
+
+    fun handleAttack(attackerCard: Card, defenderCard: Card, attack: Card.Attack) {
+        val attackerPlayer = currentTurn // Assuming currentTurn is correctly set to the attacker
+
+        if (!((gameState == GameState.PLAYER1_TURN && attackerPlayer == Player.PLAYER1) ||
+                    (gameState == GameState.PLAYER2_TURN && attackerPlayer == Player.PLAYER2))) {
+            Log.w("GameLogic", "Attack attempt outside of turn or wrong state. Attacker: $attackerPlayer, GameState: $gameState")
+            return
+        }
+
+        Log.d("GameLogic", "${attackerCard.name} (Player ${attackerPlayer}) attacks ${defenderCard.name} with ${attack.name} for ${attack.damage} damage.")
+        defenderCard.takeDamage(attack.damage)
+
+        damageDisplayValue = attack.damage
+        damageDisplayPlayer = if (attackerPlayer == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+        showDamageDisplay = true
+
+        Log.d("GameLogic", "${defenderCard.name} HP after attack: ${defenderCard.hp}")
+        gameMessage = "${attackerCard.name} used ${attack.name} on ${defenderCard.name}, dealing ${attack.damage} damage! ${defenderCard.name} HP: ${defenderCard.hp}"
+        gameState = GameState.ROUND_PROCESSING
+    }
+
+    // --- AI Logic Functions ---
+    fun performAiCardSelection() {
+        if (gameMode == GameMode.PLAYER_VS_AI && currentTurn == Player.PLAYER2 && gameState == GameState.PLAYER2_SELECT_CARD) {
+            if (player2Hand.isNotEmpty()) {
+                val randomIndex = Random.nextInt(player2Hand.size)
+                Log.d("AI_Logic", "AI selected card at index $randomIndex: ${player2Hand[randomIndex].name}")
+                playerSelectsCard(Player.PLAYER2, randomIndex)
+            } else {
+                Log.e("AI_Logic", "AI has no cards to select from hand.")
+                // This would lead to game over logic in playerSelectsCard or processRoundEnd
+            }
+        }
+    }
+
+    fun performAiAttack() {
+        if (gameMode == GameMode.PLAYER_VS_AI && currentTurn == Player.PLAYER2 && gameState == GameState.PLAYER2_TURN) {
+            val aiCard = player2CurrentCard
+            val opponentCard = player1CurrentCard
+            if (aiCard != null && opponentCard != null && aiCard.attacks.isNotEmpty()) {
+                val randomAttackIndex = Random.nextInt(aiCard.attacks.size)
+                val selectedAttack = aiCard.attacks[randomAttackIndex]
+                Log.d("AI_Logic", "AI performing attack with ${aiCard.name} using ${selectedAttack.name}")
+                handleAttack(aiCard, opponentCard, selectedAttack)
+            } else {
+                Log.e("AI_Logic", "AI cannot attack. AI Card: ${aiCard?.name}, Opponent Card: ${opponentCard?.name}, Attacks: ${aiCard?.attacks?.size}")
+                // If AI has no attacks or no card, it effectively "passes" or waits.
+                // Consider switching turn or ending round if AI cannot act.
+                // For now, if AI can't attack, it might get stuck. processRoundEnd will eventually handle it.
+            }
+        }
+    }
+    // --- End AI Logic Functions ---
+
+    fun processRoundEnd() {
+        val p1Card = player1CurrentCard
+        val p2Card = player2CurrentCard
+        var message = gameMessage
+        var nextGameState = gameState
+        var roundOverForDefender = false
+
+        // currentTurn here is the player WHOSE ATTACK JUST FINISHED
+        val defenderPlayer = if (currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+        val defendingCard = if (defenderPlayer == Player.PLAYER1) p1Card else p2Card
+        val defenderHand = if (defenderPlayer == Player.PLAYER1) player1Hand else player2Hand
+        val defenderName = if (defenderPlayer == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
+
+
+        if (defendingCard?.isDefeated() == true) {
+            roundOverForDefender = true
+            message += "\n${defendingCard.name} is defeated!"
+            if (defenderPlayer == Player.PLAYER1) player1CurrentCard = null else player2CurrentCard = null
+
+            if (defenderHand.isNotEmpty()) {
+                message += "\n$defenderName, select your next card."
+                nextGameState = if (defenderPlayer == Player.PLAYER1) GameState.PLAYER1_SELECT_CARD else GameState.PLAYER2_SELECT_CARD
+                currentTurn = defenderPlayer // Defeated player selects next card
+            } else {
+                message += "\n$defenderName has no more cards!"
+                val winner = if (defenderPlayer == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+                val winnerName = if (winner == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
+                message += "\n${winnerName} wins!"
+                nextGameState = GameState.GAME_OVER
+            }
+        }
+
+        if (nextGameState != GameState.GAME_OVER && !roundOverForDefender) {
+            // Switch turns for the next attack if no one was defeated
+            currentTurn = if (currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+            nextGameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
+            val nextAttackerName = if (currentTurn == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
+            message = "$nextAttackerName's Turn."
+            if (player1CurrentCard != null && player2CurrentCard != null) {
+                message += " ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+            } else if (player1CurrentCard == null && player1Hand.isNotEmpty()){
+                nextGameState = GameState.PLAYER1_SELECT_CARD // P1 needs to select a card
+                message = "Player 1, select your card."
+            } else if (player2CurrentCard == null && player2Hand.isNotEmpty()){
+                nextGameState = GameState.PLAYER2_SELECT_CARD // P2 needs to select a card
+                message = if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI) is choosing a card..." else "Player 2, select your card."
+            }
+        }
+        gameMessage = message.trim()
+        gameState = nextGameState
+    }
+
+    // LaunchedEffect for AI Card Selection
+    LaunchedEffect(gameState, currentTurn, gameMode) {
+        if (gameState == GameState.PLAYER2_SELECT_CARD && currentTurn == Player.PLAYER2 && gameMode == GameMode.PLAYER_VS_AI) {
+            if (player2Hand.isNotEmpty()){ // Ensure AI has cards
+                gameMessage = "Player 2 (AI) is choosing a card..."
+                delay(1500L) // AI "thinking" time
+                performAiCardSelection()
+            } else {
+                // This state should ideally be caught by game over logic earlier
+                Log.w("AI_Trigger", "AI's turn to select card, but hand is empty.")
+            }
+        }
+    }
+
+    // LaunchedEffect for AI Attack
+    LaunchedEffect(gameState, currentTurn, gameMode, player1CurrentCard, player2CurrentCard) { // Key on cards to re-evaluate
+        if (gameState == GameState.PLAYER2_TURN && currentTurn == Player.PLAYER2 && gameMode == GameMode.PLAYER_VS_AI) {
+            if (player1CurrentCard != null && player2CurrentCard != null && player2CurrentCard!!.attacks.isNotEmpty()) {
+                gameMessage = "Player 2 (AI) is choosing an attack..."
+                delay(1500L) // AI "thinking" time for attack
+                performAiAttack()
+            } else {
+                Log.w("AI_Trigger", "AI's turn to attack, but conditions not met. P1Card: ${player1CurrentCard?.name}, P2Card: ${player2CurrentCard?.name}, P2Attacks: ${player2CurrentCard?.attacks?.size}")
+                // If AI can't attack (e.g., opponent's card just got defeated and P1 needs to select)
+                // The processRoundEnd should handle advancing state. This effect just checks if AI *should* attack.
+            }
+        }
+    }
+
+
+    LaunchedEffect(gameState) {
+        if (gameState == GameState.ROUND_PROCESSING) {
+            // Small delay to allow damage text to be seen before state potentially changes message
+            delay(if (showDamageDisplay) 500L else 100L)
+            processRoundEnd()
+        }
+    }
 
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
         Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize(),
+            modifier = Modifier.padding(innerPadding).fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.SpaceAround
         ) {
-            Text(text = "Greek Card Deck Game", style = MaterialTheme.typography.headlineMedium)
-            Spacer(modifier = Modifier.height(32.dp))
+            Text(text = "Greek Mythology Card Battle", style = MaterialTheme.typography.headlineSmall)
+            Text(text = gameMessage, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp))
 
-            // 2. Display the dealt card (if any)
-            if (dealtCard != null) {
-                // Display a single dealt card
-                CardImage(card = dealtCard!!)
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(text = "Dealt: ${dealtCard!!.rank} of ${dealtCard!!.suit}")
+            if (gameState != GameState.PRE_GAME && gameMode != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    PlayerArea(
+                        player = Player.PLAYER1,
+                        currentCard = player1CurrentCard,
+                        hand = player1Hand,
+                        isCurrentTurn = currentTurn == Player.PLAYER1,
+                        gameState = gameState,
+                        onCardSelectedFromHand = { index -> playerSelectsCard(Player.PLAYER1, index) },
+                        onAttackSelected = { attack ->
+                            if (player1CurrentCard != null && player2CurrentCard != null) {
+                                handleAttack(player1CurrentCard!!, player2CurrentCard!!, attack)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        showDamageText = showDamageDisplay,
+                        damageAmount = damageDisplayValue,
+                        isTakingDamage = damageDisplayPlayer == Player.PLAYER1,
+                        isAiControlled = false // Player 1 is never AI
+                    )
+                    PlayerArea(
+                        player = Player.PLAYER2,
+                        currentCard = player2CurrentCard,
+                        hand = player2Hand,
+                        isCurrentTurn = currentTurn == Player.PLAYER2,
+                        gameState = gameState,
+                        onCardSelectedFromHand = { index -> playerSelectsCard(Player.PLAYER2, index) },
+                        onAttackSelected = { attack ->
+                            if (player2CurrentCard != null && player1CurrentCard != null) {
+                                handleAttack(player2CurrentCard!!, player1CurrentCard!!, attack)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        showDamageText = showDamageDisplay,
+                        damageAmount = damageDisplayValue,
+                        isTakingDamage = damageDisplayPlayer == Player.PLAYER2,
+                        isAiControlled = gameMode == GameMode.PLAYER_VS_AI // Player 2 is AI controlled in this mode
+                    )
+                }
             } else {
-                Text(text = "Press 'Deal Card' to start!")
+                Spacer(modifier = Modifier.weight(1f))
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // 3. Action Buttons
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Button(onClick = {
-                    deck.shuffle()
-                    dealtCard = null // Reset displayed card on shuffle
-                    cardsInHand = emptyList() // Clear hand on shuffle
-                    Log.d("CardGame", "Deck Shuffled!")
-                }) {
-                    Text("Shuffle Deck")
-                }
-
-                Button(onClick = {
-                    val card = deck.dealCard()
-                    if (card != null) {
-                        dealtCard = card
-                        Log.d("CardGame", "Dealt card: $card")
-                    } else {
-                        Log.w("CardGame", "Deck is empty, cannot deal more cards.")
+            if (gameState == GameState.PRE_GAME || gameState == GameState.GAME_OVER) {
+                if (gameState == GameState.GAME_OVER) {
+                    Button(onClick = {
+                        gameMode = null
+                        gameState = GameState.PRE_GAME
+                        gameMessage = "Select Game Mode"
+                    }, modifier = Modifier.padding(16.dp)) {
+                        Text("Play Again? (Select Mode)")
                     }
-                }) {
-                    Text("Deal Single Card")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            // Example: Displaying a "hand" of cards
-            Text(text = "Your Hand (${cardsInHand.size} cards):")
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                cardsInHand.forEach { card ->
-                    CardImage(card = card, modifier = Modifier.size(70.dp, 100.dp)) // Smaller cards for hand
-                }
-            }
-
-            Button(onClick = {
-                val newCards = deck.dealCards(3) // Deal 3 cards
-                if (newCards.isNotEmpty()) {
-                    cardsInHand = cardsInHand + newCards // Add to existing hand
-                    dealtCard = null // Clear single dealt card if dealing hand
-                    Log.d("CardGame", "Dealt hand: ${newCards.joinToString()}")
                 } else {
-                    Log.w("CardGame", "Deck is empty or not enough cards for hand.")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
+                        Button(onClick = {
+                            gameMode = GameMode.PLAYER_VS_PLAYER
+                            startGameLogic()
+                        }) {
+                            Text("Play vs Human")
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(onClick = {
+                            gameMode = GameMode.PLAYER_VS_AI
+                            startGameLogic()
+                        }) {
+                            Text("Play vs AI")
+                        }
+                    }
                 }
-            }) {
-                Text("Deal 3 Cards to Hand")
             }
 
+            // Button to return to Main Menu (visible during active game)
+            if (gameState != GameState.PRE_GAME && gameState != GameState.GAME_OVER && gameMode != null) {
+                Button(
+                    onClick = {
+                        // Reset game state to go back to main menu
+                        gameState = GameState.PRE_GAME
+                        gameMode = null
+                        gameMessage = "Select Game Mode"
+                        player1Hand = mutableListOf()
+                        player2Hand = mutableListOf()
+                        player1CurrentCard = null
+                        player2CurrentCard = null
+                        showDamageDisplay = false
+                        damageDisplayValue = null
+                        damageDisplayPlayer = null
+                        // currentTurn will be reset by startGameLogic or implicitly by game flow
+                    },
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Text("Return to Main Menu")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlayerArea(
+    player: Player,
+    currentCard: Card?,
+    hand: List<Card>,
+    isCurrentTurn: Boolean,
+    gameState: GameState,
+    onCardSelectedFromHand: (Int) -> Unit,
+    onAttackSelected: (Card.Attack) -> Unit,
+    modifier: Modifier = Modifier,
+    showDamageText: Boolean,
+    damageAmount: Int?,
+    isTakingDamage: Boolean,
+    isAiControlled: Boolean // New parameter
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Top,
+        modifier = modifier.padding(8.dp).fillMaxHeight()
+    ) {
+        Text(text = if (isAiControlled && player == Player.PLAYER2) "Player 2 (AI)" else player.name.toString(), style = MaterialTheme.typography.titleMedium)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(text = "Hand: ${hand.size}", style = MaterialTheme.typography.bodySmall)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Card selection UI only if not AI controlled or it's Player 1
+        if (!isAiControlled || player == Player.PLAYER1) {
+            if ((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1 && isCurrentTurn) ||
+                (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && isCurrentTurn)) {
+                Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().height(130.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    itemsIndexed(hand) { index, cardInHand ->
+                        Box(
+                            modifier = Modifier
+                                .clickable { onCardSelectedFromHand(index) }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            CardImage(
+                                card = cardInHand,
+                                modifier = Modifier.size(width = 70.dp, height = 105.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (isAiControlled && player == Player.PLAYER2 &&
+            (gameState == GameState.PLAYER2_SELECT_CARD && isCurrentTurn)) {
+            // Optionally show a placeholder or "AI thinking" for card selection row
+            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier.height(130.dp).wrapContentHeight())
+        }
+
+
+        currentCard?.let { card ->
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = "Cards left in deck: ${deck.getSize()}")
+            Box(contentAlignment = Alignment.TopCenter) {
+                CardImage(
+                    card = card,
+                    modifier = Modifier.size(100.dp, 150.dp)
+                )
+                if (showDamageText && isTakingDamage && damageAmount != null) {
+                    Text(
+                        text = "-${damageAmount}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.Red,
+                        modifier = Modifier
+                            .offset(y = (-20).dp)
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(text = card.name, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            Text(text = "HP: ${card.hp}", style = MaterialTheme.typography.labelMedium)
+
+            // Attack buttons only if not AI controlled or it's Player 1
+            if (!isAiControlled || player == Player.PLAYER1) {
+                if (((gameState == GameState.PLAYER1_TURN && player == Player.PLAYER1 && isCurrentTurn) ||
+                            (gameState == GameState.PLAYER2_TURN && player == Player.PLAYER2 && isCurrentTurn))) { // Human P2 attack
+                    if (card.attacks.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Attacks:", style = MaterialTheme.typography.labelSmall)
+                        Column {
+                            card.attacks.forEach { attack ->
+                                Button(
+                                    onClick = { onAttackSelected(attack) },
+                                    modifier = Modifier.padding(top = 4.dp).fillMaxWidth()
+                                ) {
+                                    Text("${attack.name} (${attack.damage})")
+                                }
+                            }
+                        }
+                    }
+                } else if (card.attacks.isNotEmpty() && gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
+                    // Show attacks as text if not current turn for human player
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Attacks:", style = MaterialTheme.typography.labelSmall)
+                    Column {
+                        card.attacks.forEach { attack ->
+                            Text("- ${attack.name} (${attack.damage})", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            } else if (isAiControlled && player == Player.PLAYER2 && card.attacks.isNotEmpty() &&
+                gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
+                // AI's attacks (show as text)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Attacks:", style = MaterialTheme.typography.labelSmall)
+                Column {
+                    card.attacks.forEach { attack ->
+                        Text("- ${attack.name} (${attack.damage})", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (gameState == GameState.PLAYER2_TURN && isCurrentTurn) {
+                    Text("AI is choosing attack...", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+
+        } ?: run {
+            if (!isAiControlled || player == Player.PLAYER1) { // Only show "No active card" for human or if P1
+                if (!((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) ||
+                            (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled ))) {
+                    Text("No active card.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
+                }
+            }
         }
     }
 }
 
 @Composable
 fun CardImage(card: Card, modifier: Modifier = Modifier) {
-    // This is the crucial part: mapping your Card object to an image resource.
-    // Your card image assets must be named consistently in res/drawable.
-    // e.g., "card_clubs_ace.png", "card_hearts_king.png"
-    // Use lowercase for suit and rank names for consistency with resource naming.
-    val resourceName = "card_" +
-            card.getSuit().name.toLowerCase() + "_" +
-            card.getRank().name.toLowerCase()
-
-    // Get the resource ID dynamically
+    val resourceName = "card_" + card.name.lowercase().replace(" ", "_")
     val context = androidx.compose.ui.platform.LocalContext.current
     val resourceId = context.resources.getIdentifier(resourceName, "drawable", context.packageName)
 
     if (resourceId != 0) {
         Image(
             painter = painterResource(id = resourceId),
-            contentDescription = "${card.getRank()} of ${card.getSuit()}",
-            modifier = modifier.size(100.dp, 150.dp) // Adjust size as needed
+            contentDescription = "${card.name} (HP: ${card.hp})",
+            modifier = modifier
         )
     } else {
-        // Fallback for missing images (important during development!)
         Image(
-            painter = painterResource(id = R.drawable.card_back), // Assuming you have a default card_back.png
-            contentDescription = "Card Back - Missing Image for ${card.getRank()} of ${card.getSuit()}",
-            modifier = modifier.size(100.dp, 150.dp)
+            painter = painterResource(id = R.drawable.card_back),
+            contentDescription = "Card Back - Missing Image for ${card.name}",
+            modifier = modifier
         )
-        Log.e("CardGame", "Missing drawable for: $resourceName")
-        Text("Image missing for: ${card.getRank()} of ${card.getSuit()}")
+        Log.e("CardImage", "Missing drawable for: $resourceName. Using card_back.")
     }
 }
 
-
-@Preview(showBackground = true, widthDp = 320, heightDp = 600)
+@Preview(showBackground = true, widthDp = 420, heightDp = 700)
 @Composable
 fun CardGamePreview() {
     GreekCardDeckTheme {
         CardGameScreen()
     }
 }
+
