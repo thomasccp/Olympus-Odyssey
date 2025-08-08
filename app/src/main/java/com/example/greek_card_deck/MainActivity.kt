@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import kotlin.random.Random // For AI logic
+import androidx.compose.material3.ButtonDefaults
 
 
 // Card and Deck classes are assumed to be in their respective files
@@ -124,7 +125,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             return
         }
         val selectedCardOriginal = hand.removeAt(cardIndexInHand)
-        val activeCard = selectedCardOriginal.copy()
+        val activeCard = selectedCardOriginal.copy() 
 
         if (player == Player.PLAYER1) {
             player1CurrentCard = activeCard
@@ -168,7 +169,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     }
 
     fun handleAttack(attackerCard: Card, defenderCard: Card, attack: Card.Attack) {
-        val attackerPlayer = currentTurn
+        val attackerPlayer = currentTurn 
 
         if (!((gameState == GameState.PLAYER1_TURN && attackerPlayer == Player.PLAYER1) ||
                     (gameState == GameState.PLAYER2_TURN && attackerPlayer == Player.PLAYER2))) {
@@ -177,22 +178,22 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         }
 
         var actualDamage = attack.damage
-        var messagePrefix = ""
+        var messagePrefix = "" 
 
         if (attackerCard.name == "Koalemos" && attack.name == "Punch") {
-            val numPunches = Random.nextInt(1, 11)
+            val numPunches = Random.nextInt(1, 11) 
             actualDamage = numPunches * 10
             messagePrefix += "${attackerCard.name} (Koalemos) unleashes $numPunches random punches! "
             Log.d("SpecialAbility", "Koalemos attacked with $numPunches punches, total damage: $actualDamage")
         }
-
+        
         if (defenderCard.name == "Alexiores") {
             val reduction = 20
             actualDamage = (actualDamage - reduction).coerceAtLeast(0)
             messagePrefix = "${defenderCard.name} (Alexiores) reduces damage by $reduction! "
             Log.d("SpecialAbility", "Alexiores defended. Original damage: ${attack.damage}, Reduced to: $actualDamage")
         }
-
+        
         Log.d("GameLogic", "${attackerCard.name} (Player ${attackerPlayer}) attacks ${defenderCard.name} with ${attack.name} for $actualDamage damage (original: ${attack.damage}).")
         defenderCard.takeDamage(actualDamage)
 
@@ -231,15 +232,15 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             }
         }
     }
-
+    
     fun processRoundEnd() {
         val p1Card = player1CurrentCard
         val p2Card = player2CurrentCard
-        var message = gameMessage
+        var message = gameMessage 
         var nextGameState = gameState
         var roundOverForDefender = false
 
-        val attackerWhoseTurnJustEnded = currentTurn
+        val attackerWhoseTurnJustEnded = currentTurn 
         val defenderPlayer = if (attackerWhoseTurnJustEnded == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
         val defendingCard = if (defenderPlayer == Player.PLAYER1) p1Card else p2Card
         val defenderHand = if (defenderPlayer == Player.PLAYER1) player1Hand else player2Hand
@@ -256,7 +257,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 currentTurn = defenderPlayer // The defeated player, after selecting, gets the next turn to attack
             } else {
                 message += "\n$defenderName has no more cards!"
-                val winner = attackerWhoseTurnJustEnded
+                val winner = attackerWhoseTurnJustEnded 
                 val winnerName = if (winner == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
                 message += "\n${winnerName} wins!"
                 nextGameState = GameState.GAME_OVER
@@ -279,9 +280,9 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     // LaunchedEffect for AI Card Selection
     LaunchedEffect(gameState, gameMode, player2Hand.size) { // player2Hand.size to re-trigger if hand changes
         if (gameState == GameState.PLAYER2_SELECT_CARD && gameMode == GameMode.PLAYER_VS_AI) {
-            if (player2Hand.isNotEmpty()){
+            if (player2Hand.isNotEmpty()){ 
                 gameMessage = "Player 2 (AI) is choosing a card..."
-                delay(1500L)
+                delay(1500L) 
                 performAiCardSelection()
             } else {
                 Log.w("AI_Trigger", "AI's turn to select card, but hand is empty.")
@@ -289,11 +290,11 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(gameState, currentTurn, gameMode, player1CurrentCard, player2CurrentCard) {
+    LaunchedEffect(gameState, currentTurn, gameMode, player1CurrentCard, player2CurrentCard) { 
         if (gameState == GameState.PLAYER2_TURN && currentTurn == Player.PLAYER2 && gameMode == GameMode.PLAYER_VS_AI) {
             if (player1CurrentCard != null && player2CurrentCard != null && player2CurrentCard!!.attacks.isNotEmpty()) {
                 gameMessage = "Player 2 (AI) is choosing an attack..."
-                delay(1500L)
+                delay(1500L) 
                 performAiAttack()
             } else {
                 Log.w("AI_Trigger", "AI's turn to attack, but conditions not met. P1Card: ${player1CurrentCard?.name}, P2Card: ${player2CurrentCard?.name}, P2Attacks: ${player2CurrentCard?.attacks?.size}")
@@ -356,12 +357,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                             hand = player1Hand,
                             isCurrentTurn = currentTurn == Player.PLAYER1,
                             gameState = gameState,
-                            onCardSelectedFromHand = { index ->
-                                playerSelectsCard(
-                                    Player.PLAYER1,
-                                    index
-                                )
-                            },
+                            onCardSelectedFromHand = { index -> playerSelectsCard(Player.PLAYER1, index) },
                             onAttackSelected = { attack ->
                                 if (player1CurrentCard != null && player2CurrentCard != null) {
                                     handleAttack(player1CurrentCard!!, player2CurrentCard!!, attack)
@@ -375,20 +371,13 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                             isTakingDamage = damageDisplayPlayer == Player.PLAYER1,
                             isAiControlled = false
                         )
-                        // You could add a Divider here if you want a visual separation:
-                        // Divider(modifier = Modifier.padding(horizontal = 16.dp))
                         PlayerArea(
                             player = Player.PLAYER2,
                             currentCard = player2CurrentCard,
                             hand = player2Hand,
                             isCurrentTurn = currentTurn == Player.PLAYER2,
                             gameState = gameState,
-                            onCardSelectedFromHand = { index ->
-                                playerSelectsCard(
-                                    Player.PLAYER2,
-                                    index
-                                )
-                            },
+                            onCardSelectedFromHand = { index -> playerSelectsCard(Player.PLAYER2, index) },
                             onAttackSelected = { attack ->
                                 if (player2CurrentCard != null && player1CurrentCard != null) {
                                     handleAttack(player2CurrentCard!!, player1CurrentCard!!, attack)
@@ -404,14 +393,14 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                         )
                     }
                 }
-            } else { // PRE_GAME or GAME_OVER STATE
-                Box( // This Box also takes the main middle space
+            } else {
+                 Box( // This Box also takes the main middle space
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
                     if (gameState == GameState.GAME_OVER) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { // Center the button
                             Button(onClick = {
                                 gameMode = null
                                 gameState = GameState.PRE_GAME
@@ -425,7 +414,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 Text("Play Again? (Select Mode)")
                             }
                         }
-                    } else { // This is GameState.PRE_GAME
+                    } else { // This is GameState.PRE_GAME (already has its own full-screen background logic)
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.BottomCenter
@@ -489,7 +478,7 @@ fun PlayerArea(
     player: Player,
     currentCard: Card?,
     hand: List<Card>,
-    isCurrentTurn: Boolean,
+    isCurrentTurn: Boolean, // Still useful for highlighting active player or showing attack buttons
     gameState: GameState,
     onCardSelectedFromHand: (Int) -> Unit,
     onAttackSelected: (Card.Attack) -> Unit,
@@ -506,16 +495,10 @@ fun PlayerArea(
         (player == Player.PLAYER2 && (gameState == GameState.PLAYER2_TURN || gameState == GameState.PLAYER2_SELECT_CARD))
     ) {
         Modifier
-            .background(
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.20f),
-                RoundedCornerShape(8.dp)
-            ) // Subtle background tint
-            .border(
-                2.dp, MaterialTheme.colorScheme.primary,
-                androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
-            ) // Border
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(8.dp)) // Subtle background tint
+            .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) // Border
     } else {
-        Modifier // No special styling if not active turn or not in attack phase
+        Modifier // No special styling otherwise
     }
 
     Column(
@@ -527,7 +510,6 @@ fun PlayerArea(
             .fillMaxHeight()
             .verticalScroll(scrollState)
     ) {
-        // ... rest of the PlayerArea content
         Text(text = if (isAiControlled && player == Player.PLAYER2) "Player 2 (AI)" else player.name.toString(), style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(4.dp))
         Text(text = "Hand: ${hand.size}", style = MaterialTheme.typography.bodySmall)
@@ -538,9 +520,7 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp),
+                modifier = Modifier.fillMaxWidth().height(130.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -562,9 +542,7 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp),
+                modifier = Modifier.fillMaxWidth().height(130.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -583,9 +561,7 @@ fun PlayerArea(
             }
         }
         else if (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && isAiControlled) {
-            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier
-                .height(130.dp)
-                .wrapContentHeight())
+            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier.height(130.dp).wrapContentHeight())
         }
 
 
@@ -603,10 +579,7 @@ fun PlayerArea(
                         color = Color.Red,
                         modifier = Modifier
                             .offset(y = (-20).dp)
-                            .background(
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
-                                CircleShape
-                            )
+                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -617,7 +590,7 @@ fun PlayerArea(
 
             if (!isAiControlled || player == Player.PLAYER1) {
                 if (((gameState == GameState.PLAYER1_TURN && player == Player.PLAYER1 && isCurrentTurn) ||
-                            (gameState == GameState.PLAYER2_TURN && player == Player.PLAYER2 && isCurrentTurn && !isAiControlled))) {
+                            (gameState == GameState.PLAYER2_TURN && player == Player.PLAYER2 && isCurrentTurn && !isAiControlled))) { 
                     if (card.attacks.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text("Attacks:", style = MaterialTheme.typography.labelSmall)
@@ -625,9 +598,16 @@ fun PlayerArea(
                             card.attacks.forEach { attack ->
                                 Button(
                                     onClick = { onAttackSelected(attack) },
-                                    modifier = Modifier
-                                        .padding(top = 4.dp)
-                                        .fillMaxWidth()
+                                    modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
+                                    shape = RoundedCornerShape(8.dp), // Explicitly set rounded corners
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary, // Use secondary color for background
+                                        contentColor = MaterialTheme.colorScheme.onSecondary // Text color for onSecondary
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(
+                                        defaultElevation = 2.dp,
+                                        pressedElevation = 4.dp
+                                    )
                                 ) {
                                     Text("${attack.name} (${attack.damage})")
                                 }
@@ -657,7 +637,7 @@ fun PlayerArea(
                 }
             }
         } ?: run {
-            if (!isAiControlled || player == Player.PLAYER1) {
+            if (!isAiControlled || player == Player.PLAYER1) { 
                 if (!((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) ||
                             (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled ))) {
                     Text("No active card.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
@@ -696,3 +676,4 @@ fun CardGamePreview() {
         CardGameScreen()
     }
 }
+
