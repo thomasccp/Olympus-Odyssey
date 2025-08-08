@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +36,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.greek_card_deck.ui.theme.GreekCardDeckTheme
 import android.util.Log
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -568,28 +569,41 @@ fun PlayerArea(
     isAiControlled: Boolean
 ) {
     val scrollState = rememberScrollState()
-    val coroutineScope = rememberCoroutineScope() // Added for animation
-    val attackAnimationOffsetY = remember { Animatable(0f) } // Added for animation
+    val coroutineScope = rememberCoroutineScope()
+    val attackAnimationOffsetY = remember { Animatable(0f) }
 
-    val activeTurnModifier = if (
-        (player == Player.PLAYER1 && (gameState == GameState.PLAYER1_TURN || gameState == GameState.PLAYER1_SELECT_CARD)) ||
-        (player == Player.PLAYER2 && (gameState == GameState.PLAYER2_TURN || gameState == GameState.PLAYER2_SELECT_CARD))
-    ) {
-        Modifier
-            .background(
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                RoundedCornerShape(8.dp)
-            ) // Subtle background tint
-            .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) // Border
-    } else {
-        Modifier // No special styling otherwise
-    }
+    // Animated turn highlight logic
+    val isActive = (player == Player.PLAYER1 && (gameState == GameState.PLAYER1_TURN || gameState == GameState.PLAYER1_SELECT_CARD)) ||
+                   (player == Player.PLAYER2 && (gameState == GameState.PLAYER2_TURN || gameState == GameState.PLAYER2_SELECT_CARD))
+
+    val animatedBackgroundAlpha by animateFloatAsState(
+        targetValue = if (isActive) 0.25f else 0f,
+        animationSpec = tween(durationMillis = 300),
+        label = "PlayerAreaBackgroundAlpha"
+    )
+
+    val animatedBorderColor by animateColorAsState(
+        targetValue = if (isActive) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(durationMillis = 300),
+        label = "PlayerAreaBorderColor"
+    )
+
+    val activeTurnStylingModifier = Modifier
+        .background(
+            color = MaterialTheme.colorScheme.primary.copy(alpha = animatedBackgroundAlpha),
+            shape = RoundedCornerShape(8.dp)
+        )
+        .border(
+            width = 2.dp,
+            color = animatedBorderColor,
+            shape = RoundedCornerShape(8.dp)
+        )
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top,
         modifier = modifier // Original modifier passed to PlayerArea (e.g., for weight and fillMaxWidth)
-            .then(activeTurnModifier) // Apply the conditional border and background
+            .then(activeTurnStylingModifier) // Apply the animated conditional border and background
             .padding(8.dp) // Existing padding for content within the PlayerArea
             .fillMaxHeight()
             .verticalScroll(scrollState)
@@ -597,14 +611,14 @@ fun PlayerArea(
         Text(
             text = if (isAiControlled && player == Player.PLAYER2) "Player 2 (AI)" else player.name.toString(),
             style = MaterialTheme.typography.titleMedium,
-            fontFamily = FontFamily.SansSerif, // Explicitly set
-            fontWeight = FontWeight.Medium // Potentially adjust for more emphasis
+            fontFamily = FontFamily.SansSerif,
+            fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = "Hand: ${hand.size}",
             style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.SansSerif // Explicitly set
+            fontFamily = FontFamily.SansSerif
         )
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -615,12 +629,12 @@ fun PlayerArea(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(130.dp) // Maintain height
-                    .background( // Add background
+                    .height(130.dp)
+                    .background(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         shape = RoundedCornerShape(8.dp)
                     )
-                    .padding(8.dp), // Padding for the content inside the background
+                    .padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -645,12 +659,12 @@ fun PlayerArea(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(130.dp) // Maintained height
-                     .background( // Added background
+                    .height(130.dp)
+                     .background(
                          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                          shape = RoundedCornerShape(8.dp)
                      )
-                    .padding(8.dp), // Added padding
+                    .padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -682,9 +696,9 @@ fun PlayerArea(
                     card = card,
                     modifier = Modifier
                         .size(100.dp, 150.dp)
-                        .offset(y = attackAnimationOffsetY.value.dp) // Apply animated offset
+                        .offset(y = attackAnimationOffsetY.value.dp)
                 )
-                androidx.compose.animation.AnimatedVisibility( // Use the alias here
+                androidx.compose.animation.AnimatedVisibility( // Using the fully qualified name from previous fix
                     visible = showDamageText && isTakingDamage && damageAmount != null,
                     enter = fadeIn(animationSpec = tween(250)) + scaleIn(animationSpec = tween(250), initialScale = 0.8f),
                     exit = fadeOut(animationSpec = tween(300))
@@ -733,10 +747,10 @@ fun PlayerArea(
                                     modifier = Modifier
                                         .padding(top = 4.dp)
                                         .fillMaxWidth(),
-                                    shape = RoundedCornerShape(8.dp), 
+                                    shape = RoundedCornerShape(8.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondary, 
-                                        contentColor = MaterialTheme.colorScheme.onSecondary 
+                                        containerColor = MaterialTheme.colorScheme.secondary,
+                                        contentColor = MaterialTheme.colorScheme.onSecondary
                                     ),
                                     elevation = ButtonDefaults.buttonElevation(
                                         defaultElevation = 2.dp,
@@ -749,7 +763,6 @@ fun PlayerArea(
                         }
                     }
                 } else if (card.attacks.isNotEmpty() && gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
-                    // ... (rest of the non-attacking player's attack display logic remains the same)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("Attacks:", style = MaterialTheme.typography.labelSmall)
                     Column {
@@ -760,7 +773,6 @@ fun PlayerArea(
                 }
             } else if (isAiControlled && player == Player.PLAYER2 && card.attacks.isNotEmpty() &&
                 gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
-                // ... (rest of AI's attack display logic remains the same)
                  Spacer(modifier = Modifier.height(8.dp))
                 Text("Attacks:", style = MaterialTheme.typography.labelSmall)
                 Column {
@@ -812,4 +824,3 @@ fun CardGamePreview() {
         CardGameScreen()
     }
 }
-
