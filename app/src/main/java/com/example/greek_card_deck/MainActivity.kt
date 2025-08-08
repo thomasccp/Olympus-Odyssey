@@ -36,6 +36,8 @@ import kotlinx.coroutines.delay
 import kotlin.random.Random // For AI logic
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 
 
 // Card and Deck classes are assumed to be in their respective files
@@ -569,9 +571,18 @@ fun PlayerArea(
             .fillMaxHeight()
             .verticalScroll(scrollState)
     ) {
-        Text(text = if (isAiControlled && player == Player.PLAYER2) "Player 2 (AI)" else player.name.toString(), style = MaterialTheme.typography.titleMedium)
+        Text(
+            text = if (isAiControlled && player == Player.PLAYER2) "Player 2 (AI)" else player.name.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = FontFamily.SansSerif, // Explicitly set
+            fontWeight = FontWeight.Medium // Potentially adjust for more emphasis
+        )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(text = "Hand: ${hand.size}", style = MaterialTheme.typography.bodySmall)
+        Text(
+            text = "Hand: ${hand.size}",
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.SansSerif // Explicitly set
+        )
         Spacer(modifier = Modifier.height(8.dp))
 
         // --- Card Selection UI ---
@@ -581,7 +592,12 @@ fun PlayerArea(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(130.dp),
+                    .height(130.dp) // Maintain height
+                    .background( // Add background
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .padding(8.dp), // Padding for the content inside the background
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -589,6 +605,9 @@ fun PlayerArea(
                     Box(
                         modifier = Modifier
                             .clickable { onCardSelectedFromHand(index) }
+                            // Consider if the .padding(vertical = 4.dp) on the Box is still needed or looks best.
+                            // For now, I'll leave it as it might provide nice spacing for the click target.
+                            // If the cards look too far from the top/bottom edges of the new background, we can remove it.
                             .padding(vertical = 4.dp)
                     ) {
                         CardImage(
@@ -598,6 +617,7 @@ fun PlayerArea(
                     }
                 }
             }
+
         }
         else if (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled) {
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
