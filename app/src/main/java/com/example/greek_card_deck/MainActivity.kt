@@ -21,6 +21,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.greek_card_deck.ui.theme.GreekCardDeckTheme
 import android.util.Log
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.random.Random // For AI logic
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -547,6 +551,8 @@ fun PlayerArea(
     isAiControlled: Boolean
 ) {
     val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope() // Added for animation
+    val attackAnimationOffsetY = remember { Animatable(0f) } // Added for animation
 
     val activeTurnModifier = if (
         (player == Player.PLAYER1 && (gameState == GameState.PLAYER1_TURN || gameState == GameState.PLAYER1_SELECT_CARD)) ||
@@ -605,9 +611,6 @@ fun PlayerArea(
                     Box(
                         modifier = Modifier
                             .clickable { onCardSelectedFromHand(index) }
-                            // Consider if the .padding(vertical = 4.dp) on the Box is still needed or looks best.
-                            // For now, I'll leave it as it might provide nice spacing for the click target.
-                            // If the cards look too far from the top/bottom edges of the new background, we can remove it.
                             .padding(vertical = 4.dp)
                     ) {
                         CardImage(
@@ -625,7 +628,12 @@ fun PlayerArea(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(130.dp),
+                    .height(130.dp) // Maintained height
+                     .background( // Added background
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .padding(8.dp), // Added padding
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -655,7 +663,9 @@ fun PlayerArea(
             Box(contentAlignment = Alignment.TopCenter) {
                 CardImage(
                     card = card,
-                    modifier = Modifier.size(100.dp, 150.dp)
+                    modifier = Modifier
+                        .size(100.dp, 150.dp)
+                        .offset(y = attackAnimationOffsetY.value.dp) // Apply animated offset
                 )
                 if (showDamageText && isTakingDamage && damageAmount != null) {
                     Text(
@@ -678,21 +688,34 @@ fun PlayerArea(
 
             if (!isAiControlled || player == Player.PLAYER1) {
                 if (((gameState == GameState.PLAYER1_TURN && player == Player.PLAYER1 && isCurrentTurn) ||
-                            (gameState == GameState.PLAYER2_TURN && player == Player.PLAYER2 && isCurrentTurn && !isAiControlled))) { 
+                            (gameState == GameState.PLAYER2_TURN && player == Player.PLAYER2 && isCurrentTurn && !isAiControlled))) {
                     if (card.attacks.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text("Attacks:", style = MaterialTheme.typography.labelSmall)
                         Column {
                             card.attacks.forEach { attack ->
                                 Button(
-                                    onClick = { onAttackSelected(attack) },
+                                    onClick = {
+                                        val lungeAmount = if (player == Player.PLAYER1) 16f else -16f
+                                        coroutineScope.launch {
+                                            attackAnimationOffsetY.animateTo(
+                                                targetValue = lungeAmount,
+                                                animationSpec = tween(durationMillis = 100, easing = LinearEasing)
+                                            )
+                                            attackAnimationOffsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = tween(durationMillis = 150, delayMillis = 50, easing = LinearEasing)
+                                            )
+                                        }
+                                        onAttackSelected(attack)
+                                    },
                                     modifier = Modifier
                                         .padding(top = 4.dp)
                                         .fillMaxWidth(),
-                                    shape = RoundedCornerShape(8.dp), // Explicitly set rounded corners
+                                    shape = RoundedCornerShape(8.dp), 
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondary, // Use secondary color for background
-                                        contentColor = MaterialTheme.colorScheme.onSecondary // Text color for onSecondary
+                                        containerColor = MaterialTheme.colorScheme.secondary, 
+                                        contentColor = MaterialTheme.colorScheme.onSecondary 
                                     ),
                                     elevation = ButtonDefaults.buttonElevation(
                                         defaultElevation = 2.dp,
@@ -705,6 +728,7 @@ fun PlayerArea(
                         }
                     }
                 } else if (card.attacks.isNotEmpty() && gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
+                    // ... (rest of the non-attacking player's attack display logic remains the same)
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("Attacks:", style = MaterialTheme.typography.labelSmall)
                     Column {
@@ -715,7 +739,8 @@ fun PlayerArea(
                 }
             } else if (isAiControlled && player == Player.PLAYER2 && card.attacks.isNotEmpty() &&
                 gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
-                Spacer(modifier = Modifier.height(8.dp))
+                // ... (rest of AI's attack display logic remains the same)
+                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Attacks:", style = MaterialTheme.typography.labelSmall)
                 Column {
                     card.attacks.forEach { attack ->
@@ -727,7 +752,7 @@ fun PlayerArea(
                 }
             }
         } ?: run {
-            if (!isAiControlled || player == Player.PLAYER1) { 
+            if (!isAiControlled || player == Player.PLAYER1) {
                 if (!((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) ||
                             (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled ))) {
                     Text("No active card.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
