@@ -42,7 +42,7 @@ public class Deck {
                 new Card.Attack("Wise Attack", 60),
                 new Card.Attack("Distracting Faint", 40)
             )),
-            new Card("Brontomelos", 85, Arrays.asList(
+            new Card("Brontomelos", 400, Arrays.asList(
                 new Card.Attack("None", 0)
             )),
             new Card("Eros", 70, Arrays.asList(
