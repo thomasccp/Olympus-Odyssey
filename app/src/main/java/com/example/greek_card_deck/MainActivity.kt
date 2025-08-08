@@ -488,7 +488,16 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                         damageDisplayValue = null
                         damageDisplayPlayer = null
                     },
-                    modifier = Modifier.padding(16.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiary, // Use tertiary color
+                        contentColor = MaterialTheme.colorScheme.onTertiary  // Text color for onTertiary
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(
+                        defaultElevation = 1.dp, // Subtle elevation
+                        pressedElevation = 2.dp
+                    ),
+                    modifier = Modifier.padding(16.dp) // Existing padding for placement
                 ) {
                     Text("Return to Main Menu")
                 }
