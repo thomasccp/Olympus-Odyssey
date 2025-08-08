@@ -158,7 +158,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 gameMessage = if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI) is choosing..." else "Player 2, select card."
             } else if (player2CurrentCard != null) {
                 gameState = GameState.PLAYER1_TURN
-                gameMessage = "P1 Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+                gameMessage = "Player 1's Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
             } else {
                 gameMessage = "Player 1 wins! Player 2 has no cards left."
                 gameState = GameState.GAME_OVER
@@ -171,8 +171,8 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 } else {
                     gameState = GameState.PLAYER2_TURN
                 }
-                val attackerName = if (currentTurn == Player.PLAYER1) "P1" else if (gameMode == GameMode.PLAYER_VS_AI && currentTurn == Player.PLAYER2) "P2 (AI)" else "P2"
-                gameMessage = "$attackerName Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+                val attackerName = if (currentTurn == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI && currentTurn == Player.PLAYER2) "Player 2 (AI)" else "Player 2"
+                gameMessage = "$attackerName's Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
 
             } else if (player1Hand.isEmpty()) {
                 gameMessage = "${if(gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"} wins! Player 1 has no cards to select."
@@ -726,7 +726,7 @@ fun PlayerArea(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                             ) {
                                 Text(
-                                    text = "HP: ${targetCard.hp}",
+                                    text = "Remaining HP: ${targetCard.hp}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
