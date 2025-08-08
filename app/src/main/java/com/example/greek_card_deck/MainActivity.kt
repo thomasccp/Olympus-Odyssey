@@ -35,6 +35,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,7 @@ import kotlinx.coroutines.launch
 import kotlin.random.Random // For AI logic
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
@@ -566,7 +568,7 @@ fun PlayerArea(
     val attackAnimationOffsetY = remember { Animatable(0f) }
 
     val isActive = (player == Player.PLAYER1 && (gameState == GameState.PLAYER1_TURN || gameState == GameState.PLAYER1_SELECT_CARD)) ||
-                   (player == Player.PLAYER2 && (gameState == GameState.PLAYER2_TURN || gameState == GameState.PLAYER2_SELECT_CARD))
+            (player == Player.PLAYER2 && (gameState == GameState.PLAYER2_TURN || gameState == GameState.PLAYER2_SELECT_CARD))
 
     val animatedBackgroundAlpha by animateFloatAsState(
         targetValue = if (isActive) 0.25f else 0f,
@@ -608,7 +610,7 @@ fun PlayerArea(
                 if (rawName.startsWith("player")) {
                     "Player " + rawName.substring("player".length) // "Player " + "1"
                 } else {
-                    rawName.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() } // Fallback for other potential names
+                    rawName.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.getDefault()) else it.toString() } // Fallback
                 }
             },
             style = MaterialTheme.typography.titleMedium,
@@ -627,12 +629,21 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(130.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        RoundedCornerShape(8.dp)
+                    )
+                    .padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 itemsIndexed(hand) { index, cardInHand ->
-                    Box(modifier = Modifier.clickable { onCardSelectedFromHand(index) }.padding(vertical = 4.dp)) {
+                    Box(modifier = Modifier
+                        .clickable { onCardSelectedFromHand(index) }
+                        .padding(vertical = 4.dp)) {
                         CardImage(card = cardInHand, modifier = Modifier.size(width = 70.dp, height = 105.dp))
                     }
                 }
@@ -641,29 +652,40 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(130.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f), RoundedCornerShape(8.dp)).padding(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp)
+                    .background(
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        RoundedCornerShape(8.dp)
+                    )
+                    .padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 itemsIndexed(hand) { index, cardInHand ->
-                    Box(modifier = Modifier.clickable { onCardSelectedFromHand(index) }.padding(vertical = 4.dp)) {
+                    Box(modifier = Modifier
+                        .clickable { onCardSelectedFromHand(index) }
+                        .padding(vertical = 4.dp)) {
                         CardImage(card = cardInHand, modifier = Modifier.size(width = 70.dp, height = 105.dp))
                     }
                 }
             }
         } else if (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && isAiControlled) {
-            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier.height(130.dp).wrapContentHeight())
+            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier
+                .height(130.dp)
+                .wrapContentHeight())
         }
 
         AnimatedContent(
             targetState = currentCard,
             transitionSpec = {
                 val enter = slideInVertically { height -> height / 2 } +
-                            fadeIn(animationSpec = tween(300)) +
-                            scaleIn(initialScale = 0.8f, animationSpec = tween(300))
+                        fadeIn(animationSpec = tween(300)) +
+                        scaleIn(initialScale = 0.8f, animationSpec = tween(300))
                 val exit = slideOutVertically { height -> -height / 2 } +
-                           fadeOut(animationSpec = tween(200)) +
-                           scaleOut(targetScale = 0.8f, animationSpec = tween(200))
+                        fadeOut(animationSpec = tween(200)) +
+                        scaleOut(targetScale = 0.8f, animationSpec = tween(200))
 
                 if (targetState != null && initialState == null) { // Card appearing
                     enter togetherWith fadeOut(animationSpec = tween(100))
@@ -674,12 +696,12 @@ fun PlayerArea(
                 }
             },
             label = "CurrentCardAnimation",
-            modifier = Modifier.fillMaxWidth() // Ensure AnimatedContent takes space
+            modifier = Modifier.fillMaxWidth()
         ) { targetCard ->
             if (targetCard != null) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth() // Inner column takes full width
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Spacer(modifier = Modifier.height(16.dp))
                     Box(contentAlignment = Alignment.TopCenter) {
@@ -700,14 +722,35 @@ fun PlayerArea(
                                 color = Color.Red,
                                 modifier = Modifier
                                     .offset(y = (-20).dp)
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape)
+                                    .background(
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                                        CircleShape
+                                    )
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(text = targetCard.name, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-                    Text(text = "HP: ${targetCard.hp}", style = MaterialTheme.typography.labelMedium)
+
+                    // ENHANCED HP DISPLAY STARTS HERE
+                    Surface(
+                        modifier = Modifier
+                            .padding(top = 6.dp, bottom = 4.dp), // Add some vertical spacing around the HP box
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f), // Distinct background
+                        tonalElevation = 2.dp, // Subtle shadow to lift it
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)) // Optional border
+                    ) {
+                        Text(
+                            text = "HP: ${targetCard.hp}",
+                            style = MaterialTheme.typography.titleSmall, // Make text a bit larger
+                            fontWeight = FontWeight.Bold, // Make text bold
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, // Ensure good contrast
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp) // Padding inside
+                        )
+                    }
+                    // ENHANCED HP DISPLAY ENDS HERE
 
                     if (!isAiControlled || player == Player.PLAYER1) {
                         if (((gameState == GameState.PLAYER1_TURN && player == Player.PLAYER1 && isCurrentTurn) ||
@@ -726,7 +769,9 @@ fun PlayerArea(
                                                 }
                                                 onAttackSelected(attack)
                                             },
-                                            modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .fillMaxWidth(),
                                             shape = RoundedCornerShape(8.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary, contentColor = MaterialTheme.colorScheme.onSecondary),
                                             elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 4.dp)
@@ -759,11 +804,11 @@ fun PlayerArea(
                         }
                     }
                 }
-            } else { // targetCard is null
+            } else {
                 if (!isAiControlled || player == Player.PLAYER1) {
                     if (!((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) ||
                                 (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled))) {
-                        Spacer(modifier = Modifier.height(16.dp)) // Add spacer to roughly align with where card would be
+                        Spacer(modifier = Modifier.height(16.dp))
                         Text("No active card.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 16.dp))
                     }
                 }
