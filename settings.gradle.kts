@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Greek-Card-Deck"
+rootProject.name = "Olympus-Odyssey"
 include(":app")
