@@ -57,7 +57,7 @@ public class Deck {
                 new Card.Attack("Trap", 60),
                 new Card.Attack("Flamethrower", 40)
             )),
-            new Card("Hercules", 80, Arrays.asList(
+            new Card("Hercules", 200, Arrays.asList(
                 new Card.Attack("Punch", 100),
                 new Card.Attack("Kick", 160),
                 new Card.Attack("Rock", 190),
