@@ -316,8 +316,22 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceAround
         ) {
-            Text(text = "Greek Mythology Card Battle", style = MaterialTheme.typography.headlineSmall)
-            Text(text = gameMessage, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(text = "Olympus Odyssey", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = gameMessage,
+                style = MaterialTheme.typography.titleMedium.copy( // Using titleMedium for size
+                    color = MaterialTheme.colorScheme.onSurfaceVariant // Color that contrasts well with surfaceVariant
+                ),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth(0.9f) // Message area takes 90% of screen width
+                    .padding(vertical = 8.dp) // Add some vertical spacing around the message box
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f), // Semi-transparent background
+                        shape = RoundedCornerShape(12.dp) // Rounded corners for the background
+                    )
+                    .padding(horizontal = 16.dp, vertical = 10.dp) // Padding for the text *inside* its background
+            )
 
             if (gameState != GameState.PRE_GAME && gameMode != null) {
                 Box( // This new Box will contain the game background and the PlayerAreas
