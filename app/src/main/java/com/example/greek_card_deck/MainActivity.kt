@@ -431,17 +431,41 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 modifier = Modifier
                                     .padding(start = 16.dp, end = 16.dp, bottom = 48.dp)
                             ) {
-                                Button(onClick = {
-                                    gameMode = GameMode.PLAYER_VS_PLAYER
-                                    startGameLogic()
-                                }) {
+                                Button(
+                                    onClick = {
+                                        gameMode = GameMode.PLAYER_VS_PLAYER
+                                        startGameLogic()
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(
+                                        defaultElevation = 2.dp,
+                                        pressedElevation = 4.dp
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(0.7f) // Make button take 70% of available width
+                                ) {
                                     Text("Play vs Human")
                                 }
                                 Spacer(modifier = Modifier.height(16.dp))
-                                Button(onClick = {
-                                    gameMode = GameMode.PLAYER_VS_AI
-                                    startGameLogic()
-                                }) {
+                                Button(
+                                    onClick = {
+                                        gameMode = GameMode.PLAYER_VS_AI
+                                        startGameLogic()
+                                    },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(
+                                        defaultElevation = 2.dp,
+                                        pressedElevation = 4.dp
+                                    ),
+                                    modifier = Modifier.fillMaxWidth(0.7f) // Make button take 70% of available width
+                                ) {
                                     Text("Play vs AI")
                                 }
                             }
