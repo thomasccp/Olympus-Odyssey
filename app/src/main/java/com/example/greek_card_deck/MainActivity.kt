@@ -199,7 +199,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         if (attackerCard.name == "Koalemos" && attack.name == "Punch") {
             val numPunches = Random.nextInt(1, 11)
             actualDamage = numPunches * 10
-            messagePrefix += "${attackerCard.name} (Koalemos) unleashes $numPunches random punches! "
+            messagePrefix += "Koalemos unleashes $numPunches random punches! "
             Log.d("SpecialAbility", "Koalemos attacked with $numPunches punches, total damage: $actualDamage")
         }
 
