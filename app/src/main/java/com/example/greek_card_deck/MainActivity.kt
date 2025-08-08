@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import kotlin.random.Random // For AI logic
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 
 
 // Card and Deck classes are assumed to be in their respective files
@@ -371,6 +372,15 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                             isTakingDamage = damageDisplayPlayer == Player.PLAYER1,
                             isAiControlled = false
                         )
+
+                        HorizontalDivider(
+                            modifier = Modifier
+                                .fillMaxWidth(0.9f) // Make the divider 90% of the width
+                                .padding(vertical = 4.dp), // Add a little space above and below the divider
+                            thickness = 1.dp, // Default thickness, can be adjusted
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) // A semi-transparent color
+                        )
+
                         PlayerArea(
                             player = Player.PLAYER2,
                             currentCard = player2CurrentCard,
@@ -401,18 +411,31 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 ) {
                     if (gameState == GameState.GAME_OVER) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { // Center the button
-                            Button(onClick = {
-                                gameMode = null
-                                gameState = GameState.PRE_GAME
-                                gameMessage = "Select Game Mode"
-                                // Reset hands and current cards for a truly new game
-                                player1Hand = mutableListOf()
-                                player2Hand = mutableListOf()
-                                player1CurrentCard = null
-                                player2CurrentCard = null
-                            }, modifier = Modifier.padding(16.dp)) {
+                            Button(
+                                onClick = {
+                                    gameMode = null
+                                    gameState = GameState.PRE_GAME
+                                    gameMessage = "Select Game Mode"
+                                    // Reset hands and current cards for a truly new game
+                                    player1Hand = mutableListOf()
+                                    player2Hand = mutableListOf()
+                                    player1CurrentCard = null
+                                    player2CurrentCard = null
+                                },
+                                modifier = Modifier.padding(16.dp), // Existing padding
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(
+                                    defaultElevation = 2.dp,
+                                    pressedElevation = 4.dp
+                                )
+                            ) {
                                 Text("Play Again? (Select Mode)")
                             }
+
                         }
                     } else { // This is GameState.PRE_GAME (already has its own full-screen background logic)
                         Box(
@@ -528,7 +551,10 @@ fun PlayerArea(
         (player == Player.PLAYER2 && (gameState == GameState.PLAYER2_TURN || gameState == GameState.PLAYER2_SELECT_CARD))
     ) {
         Modifier
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f), RoundedCornerShape(8.dp)) // Subtle background tint
+            .background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                RoundedCornerShape(8.dp)
+            ) // Subtle background tint
             .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)) // Border
     } else {
         Modifier // No special styling otherwise
@@ -553,7 +579,9 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(130.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -575,7 +603,9 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(130.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -594,7 +624,9 @@ fun PlayerArea(
             }
         }
         else if (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && isAiControlled) {
-            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier.height(130.dp).wrapContentHeight())
+            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier
+                .height(130.dp)
+                .wrapContentHeight())
         }
 
 
@@ -612,7 +644,10 @@ fun PlayerArea(
                         color = Color.Red,
                         modifier = Modifier
                             .offset(y = (-20).dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                                CircleShape
+                            )
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -631,7 +666,9 @@ fun PlayerArea(
                             card.attacks.forEach { attack ->
                                 Button(
                                     onClick = { onAttackSelected(attack) },
-                                    modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .fillMaxWidth(),
                                     shape = RoundedCornerShape(8.dp), // Explicitly set rounded corners
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.secondary, // Use secondary color for background
