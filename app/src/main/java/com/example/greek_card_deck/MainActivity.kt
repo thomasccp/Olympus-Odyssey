@@ -149,43 +149,35 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             return
         }
         val selectedCardOriginal = hand.removeAt(cardIndexInHand)
-        val activeCard = selectedCardOriginal.copy() 
+        val activeCard = selectedCardOriginal.copy()
 
         if (player == Player.PLAYER1) {
             player1CurrentCard = activeCard
             if (player2CurrentCard == null && player2Hand.isNotEmpty()) {
-                // P1 selected. P2 has not selected yet.
-                // currentTurn remains Player.PLAYER1 (P1 is the designated attacker for the start of the round).
                 gameState = GameState.PLAYER2_SELECT_CARD
                 gameMessage = if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI) is choosing..." else "Player 2, select card."
             } else if (player2CurrentCard != null) {
-                // P1 selected (e.g., replacing a card), and P2 already has a card.
-                // It's P1's turn to attack. currentTurn should already be Player.PLAYER1 (set by processRoundEnd).
                 gameState = GameState.PLAYER1_TURN
                 gameMessage = "P1 Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
-            } else { // P2 has no current card and no hand. P1 might win.
+            } else {
                 gameMessage = "Player 1 wins! Player 2 has no cards left."
                 gameState = GameState.GAME_OVER
             }
-        } else { // Player.PLAYER2 (or AI)
+        } else {
             player2CurrentCard = activeCard
             if (player1CurrentCard != null) {
-                // Both players now have active cards.
-                // currentTurn holds the player who is due to attack (set by startGameLogic or processRoundEnd).
                 if (currentTurn == Player.PLAYER1) {
                     gameState = GameState.PLAYER1_TURN
-                } else { // currentTurn == Player.PLAYER2
+                } else {
                     gameState = GameState.PLAYER2_TURN
                 }
                 val attackerName = if (currentTurn == Player.PLAYER1) "P1" else if (gameMode == GameMode.PLAYER_VS_AI && currentTurn == Player.PLAYER2) "P2 (AI)" else "P2"
                 gameMessage = "$attackerName Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
 
-            } else if (player1Hand.isEmpty()) { // P1 has no card and no hand left. P2 might win.
+            } else if (player1Hand.isEmpty()) {
                 gameMessage = "${if(gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"} wins! Player 1 has no cards to select."
                 gameState = GameState.GAME_OVER
             } else {
-                // P2 selected. P1 has no current card but has cards in hand. (e.g. P1's card was defeated).
-                // currentTurn should already be Player.PLAYER1 (set by processRoundEnd).
                 gameState = GameState.PLAYER1_SELECT_CARD
                 gameMessage = "Player 1, select your card."
             }
@@ -193,7 +185,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     }
 
     fun handleAttack(attackerCard: Card, defenderCard: Card, attack: Card.Attack) {
-        val attackerPlayer = currentTurn 
+        val attackerPlayer = currentTurn
 
         if (!((gameState == GameState.PLAYER1_TURN && attackerPlayer == Player.PLAYER1) ||
                     (gameState == GameState.PLAYER2_TURN && attackerPlayer == Player.PLAYER2))) {
@@ -202,22 +194,22 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         }
 
         var actualDamage = attack.damage
-        var messagePrefix = "" 
+        var messagePrefix = ""
 
         if (attackerCard.name == "Koalemos" && attack.name == "Punch") {
-            val numPunches = Random.nextInt(1, 11) 
+            val numPunches = Random.nextInt(1, 11)
             actualDamage = numPunches * 10
             messagePrefix += "${attackerCard.name} (Koalemos) unleashes $numPunches random punches! "
             Log.d("SpecialAbility", "Koalemos attacked with $numPunches punches, total damage: $actualDamage")
         }
-        
+
         if (defenderCard.name == "Alexiores") {
             val reduction = 20
             actualDamage = (actualDamage - reduction).coerceAtLeast(0)
             messagePrefix = "${defenderCard.name} (Alexiores) reduces damage by $reduction! "
             Log.d("SpecialAbility", "Alexiores defended. Original damage: ${attack.damage}, Reduced to: $actualDamage")
         }
-        
+
         Log.d("GameLogic", "${attackerCard.name} (Player ${attackerPlayer}) attacks ${defenderCard.name} with ${attack.name} for $actualDamage damage (original: ${attack.damage}).")
         defenderCard.takeDamage(actualDamage)
 
@@ -231,7 +223,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     }
 
     fun performAiCardSelection() {
-        if (gameMode == GameMode.PLAYER_VS_AI && gameState == GameState.PLAYER2_SELECT_CARD) { // Removed currentTurn check
+        if (gameMode == GameMode.PLAYER_VS_AI && gameState == GameState.PLAYER2_SELECT_CARD) {
             if (player2Hand.isNotEmpty()) {
                 val randomIndex = Random.nextInt(player2Hand.size)
                 Log.d("AI_Logic", "AI selected card at index $randomIndex: ${player2Hand[randomIndex].name}")
@@ -256,15 +248,15 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             }
         }
     }
-    
+
     fun processRoundEnd() {
         val p1Card = player1CurrentCard
         val p2Card = player2CurrentCard
-        var message = gameMessage 
+        var message = gameMessage
         var nextGameState = gameState
         var roundOverForDefender = false
 
-        val attackerWhoseTurnJustEnded = currentTurn 
+        val attackerWhoseTurnJustEnded = currentTurn
         val defenderPlayer = if (attackerWhoseTurnJustEnded == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
         val defendingCard = if (defenderPlayer == Player.PLAYER1) p1Card else p2Card
         val defenderHand = if (defenderPlayer == Player.PLAYER1) player1Hand else player2Hand
@@ -278,10 +270,10 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             if (defenderHand.isNotEmpty()) {
                 message += "\n$defenderName, select your next card."
                 nextGameState = if (defenderPlayer == Player.PLAYER1) GameState.PLAYER1_SELECT_CARD else GameState.PLAYER2_SELECT_CARD
-                currentTurn = defenderPlayer // The defeated player, after selecting, gets the next turn to attack
+                currentTurn = defenderPlayer
             } else {
                 message += "\n$defenderName has no more cards!"
-                val winner = attackerWhoseTurnJustEnded 
+                val winner = attackerWhoseTurnJustEnded
                 val winnerName = if (winner == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
                 message += "\n${winnerName} wins!"
                 nextGameState = GameState.GAME_OVER
@@ -301,12 +293,11 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         gameState = nextGameState
     }
 
-    // LaunchedEffect for AI Card Selection
-    LaunchedEffect(gameState, gameMode, player2Hand.size) { // player2Hand.size to re-trigger if hand changes
+    LaunchedEffect(gameState, gameMode, player2Hand.size) {
         if (gameState == GameState.PLAYER2_SELECT_CARD && gameMode == GameMode.PLAYER_VS_AI) {
-            if (player2Hand.isNotEmpty()){ 
+            if (player2Hand.isNotEmpty()){
                 gameMessage = "Player 2 (AI) is choosing a card..."
-                delay(1500L) 
+                delay(1500L)
                 performAiCardSelection()
             } else {
                 Log.w("AI_Trigger", "AI's turn to select card, but hand is empty.")
@@ -314,11 +305,11 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(gameState, currentTurn, gameMode, player1CurrentCard, player2CurrentCard) { 
+    LaunchedEffect(gameState, currentTurn, gameMode, player1CurrentCard, player2CurrentCard) {
         if (gameState == GameState.PLAYER2_TURN && currentTurn == Player.PLAYER2 && gameMode == GameMode.PLAYER_VS_AI) {
             if (player1CurrentCard != null && player2CurrentCard != null && player2CurrentCard!!.attacks.isNotEmpty()) {
                 gameMessage = "Player 2 (AI) is choosing an attack..."
-                delay(1500L) 
+                delay(1500L)
                 performAiAttack()
             } else {
                 Log.w("AI_Trigger", "AI's turn to attack, but conditions not met. P1Card: ${player1CurrentCard?.name}, P2Card: ${player2CurrentCard?.name}, P2Attacks: ${player2CurrentCard?.attacks?.size}")
@@ -338,129 +329,30 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceAround
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(text = "Olympus Odyssey", style = MaterialTheme.typography.headlineSmall)
             Text(
                 text = gameMessage,
-                style = MaterialTheme.typography.titleMedium.copy( // Using titleMedium for size
-                    color = MaterialTheme.colorScheme.onSurfaceVariant // Color that contrasts well with surfaceVariant
+                style = MaterialTheme.typography.titleMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 ),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .fillMaxWidth(0.9f) // Message area takes 90% of screen width
-                    .padding(vertical = 8.dp) // Add some vertical spacing around the message box
+                    .fillMaxWidth(0.9f)
+                    .padding(vertical = 8.dp)
                     .background(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f), // Semi-transparent background
-                        shape = RoundedCornerShape(12.dp) // Rounded corners for the background
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                        shape = RoundedCornerShape(12.dp)
                     )
-                    .padding(horizontal = 16.dp, vertical = 10.dp) // Padding for the text *inside* its background
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
             )
 
-            if (gameState != GameState.PRE_GAME && gameMode != null) {
-                Box( // This new Box will contain the game background and the PlayerAreas
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f) // This Box takes the main middle space
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.game_background), // YOUR NEW GAME BACKGROUND
-                        contentDescription = "Game board background",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                    Column( // This Column holds the two PlayerAreas
-                        modifier = Modifier.fillMaxSize(), // Fills the parent Box
-                        verticalArrangement = Arrangement.SpaceAround,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        PlayerArea(
-                            player = Player.PLAYER1,
-                            currentCard = player1CurrentCard,
-                            hand = player1Hand,
-                            isCurrentTurn = currentTurn == Player.PLAYER1,
-                            gameState = gameState,
-                            onCardSelectedFromHand = { index -> playerSelectsCard(Player.PLAYER1, index) },
-                            onAttackSelected = { attack ->
-                                if (player1CurrentCard != null && player2CurrentCard != null) {
-                                    handleAttack(player1CurrentCard!!, player2CurrentCard!!, attack)
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f) // Player 1 area takes 1/2 of this Column's height
-                                .fillMaxWidth(), // Player 1 area takes full width
-                            showDamageText = showDamageDisplay,
-                            damageAmount = damageDisplayValue,
-                            isTakingDamage = damageDisplayPlayer == Player.PLAYER1,
-                            isAiControlled = false
-                        )
+            Spacer(modifier = Modifier.height(8.dp))
 
-                        HorizontalDivider(
-                            modifier = Modifier
-                                .fillMaxWidth(0.9f) // Make the divider 90% of the width
-                                .padding(vertical = 4.dp), // Add a little space above and below the divider
-                            thickness = 1.dp, // Default thickness, can be adjusted
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) // A semi-transparent color
-                        )
-
-                        PlayerArea(
-                            player = Player.PLAYER2,
-                            currentCard = player2CurrentCard,
-                            hand = player2Hand,
-                            isCurrentTurn = currentTurn == Player.PLAYER2,
-                            gameState = gameState,
-                            onCardSelectedFromHand = { index -> playerSelectsCard(Player.PLAYER2, index) },
-                            onAttackSelected = { attack ->
-                                if (player2CurrentCard != null && player1CurrentCard != null) {
-                                    handleAttack(player2CurrentCard!!, player1CurrentCard!!, attack)
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f) // Player 2 area takes 1/2 of this Column's height
-                                .fillMaxWidth(), // Player 2 area takes full width
-                            showDamageText = showDamageDisplay,
-                            damageAmount = damageDisplayValue,
-                            isTakingDamage = damageDisplayPlayer == Player.PLAYER2,
-                            isAiControlled = gameMode == GameMode.PLAYER_VS_AI
-                        )
-                    }
-                }
-            } else {
-                 Box( // This Box also takes the main middle space
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                    if (gameState == GameState.GAME_OVER) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { // Center the button
-                            Button(
-                                onClick = {
-                                    gameMode = null
-                                    gameState = GameState.PRE_GAME
-                                    gameMessage = "Select Game Mode"
-                                    // Reset hands and current cards for a truly new game
-                                    player1Hand = mutableListOf()
-                                    player2Hand = mutableListOf()
-                                    player1CurrentCard = null
-                                    player2CurrentCard = null
-                                },
-                                modifier = Modifier.padding(16.dp), // Existing padding
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                ),
-                                elevation = ButtonDefaults.buttonElevation(
-                                    defaultElevation = 2.dp,
-                                    pressedElevation = 4.dp
-                                )
-                            ) {
-                                Text("Play Again? (Select Mode)")
-                            }
-
-                        }
-                    } else { // This is GameState.PRE_GAME (already has its own full-screen background logic)
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                when (gameState) {
+                    GameState.PRE_GAME -> {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.BottomCenter
@@ -487,11 +379,8 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
-                                    elevation = ButtonDefaults.buttonElevation(
-                                        defaultElevation = 2.dp,
-                                        pressedElevation = 4.dp
-                                    ),
-                                    modifier = Modifier.fillMaxWidth(0.7f) // Make button take 70% of available width
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 4.dp),
+                                    modifier = Modifier.fillMaxWidth(0.7f)
                                 ) {
                                     Text("Play vs Human")
                                 }
@@ -506,15 +395,103 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                         containerColor = MaterialTheme.colorScheme.primary,
                                         contentColor = MaterialTheme.colorScheme.onPrimary
                                     ),
-                                    elevation = ButtonDefaults.buttonElevation(
-                                        defaultElevation = 2.dp,
-                                        pressedElevation = 4.dp
-                                    ),
-                                    modifier = Modifier.fillMaxWidth(0.7f) // Make button take 70% of available width
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 4.dp),
+                                    modifier = Modifier.fillMaxWidth(0.7f)
                                 ) {
                                     Text("Play vs AI")
                                 }
                             }
+                        }
+                    }
+                    GameState.GAME_OVER -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Image(
+                                painter = painterResource(id = R.drawable.game_background),
+                                contentDescription = "Game board background",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                            Button(
+                                onClick = {
+                                    gameMode = null
+                                    gameState = GameState.PRE_GAME
+                                    gameMessage = "Select Game Mode"
+                                    player1Hand = mutableListOf()
+                                    player2Hand = mutableListOf()
+                                    player1CurrentCard = null
+                                    player2CurrentCard = null
+                                },
+                                modifier = Modifier.padding(16.dp),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 4.dp)
+                            ) {
+                                Text("Play Again? (Select Mode)")
+                            }
+                        }
+                    }
+                    else -> {
+                        if (gameMode != null) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Image(
+                                        painter = painterResource(id = R.drawable.game_background),
+                                contentDescription = "Game board background",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                                )
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.SpaceAround,
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    PlayerArea(
+                                        player = Player.PLAYER1,
+                                        currentCard = player1CurrentCard,
+                                        hand = player1Hand,
+                                        isCurrentTurn = currentTurn == Player.PLAYER1,
+                                        gameState = gameState,
+                                        onCardSelectedFromHand = { index -> playerSelectsCard(Player.PLAYER1, index) },
+                                        onAttackSelected = { attack ->
+                                            if (player1CurrentCard != null && player2CurrentCard != null) {
+                                                handleAttack(player1CurrentCard!!, player2CurrentCard!!, attack)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                                        showDamageText = showDamageDisplay,
+                                        damageAmount = damageDisplayValue,
+                                        isTakingDamage = damageDisplayPlayer == Player.PLAYER1,
+                                        isAiControlled = false
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.fillMaxWidth(0.9f).padding(vertical = 4.dp),
+                                        thickness = 1.dp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                                    )
+                                    PlayerArea(
+                                        player = Player.PLAYER2,
+                                        currentCard = player2CurrentCard,
+                                        hand = player2Hand,
+                                        isCurrentTurn = currentTurn == Player.PLAYER2,
+                                        gameState = gameState,
+                                        onCardSelectedFromHand = { index -> playerSelectsCard(Player.PLAYER2, index) },
+                                        onAttackSelected = { attack ->
+                                            if (player2CurrentCard != null && player1CurrentCard != null) {
+                                                handleAttack(player2CurrentCard!!, player1CurrentCard!!, attack)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                                        showDamageText = showDamageDisplay,
+                                        damageAmount = damageDisplayValue,
+                                        isTakingDamage = damageDisplayPlayer == Player.PLAYER2,
+                                        isAiControlled = gameMode == GameMode.PLAYER_VS_AI
+                                    )
+                                }
+                            }
+                        } else {
+                            Text("Error: Game mode not selected for active game.", modifier = Modifier.align(Alignment.Center))
                         }
                     }
                 }
@@ -534,19 +511,18 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                         damageDisplayValue = null
                         damageDisplayPlayer = null
                     },
+                    modifier = Modifier.padding(bottom = 16.dp, top = 8.dp),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.tertiary, // Use tertiary color
-                        contentColor = MaterialTheme.colorScheme.onTertiary  // Text color for onTertiary
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary
                     ),
-                    elevation = ButtonDefaults.buttonElevation(
-                        defaultElevation = 1.dp, // Subtle elevation
-                        pressedElevation = 2.dp
-                    ),
-                    modifier = Modifier.padding(16.dp) // Existing padding for placement
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 1.dp, pressedElevation = 2.dp)
                 ) {
                     Text("Return to Main Menu")
                 }
+            } else {
+                Spacer(modifier = Modifier.height(56.dp))
             }
         }
     }
