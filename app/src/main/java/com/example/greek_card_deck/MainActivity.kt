@@ -5,7 +5,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+// import androidx.compose.foundation.layout.Row // If you use Row elsewhere, add it.
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+// import androidx.compose.foundation.layout.width // If you use Modifier.width(), add it.
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
@@ -21,9 +34,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.greek_card_deck.ui.theme.GreekCardDeckTheme
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -630,9 +647,9 @@ fun PlayerArea(
                     .fillMaxWidth()
                     .height(130.dp) // Maintained height
                      .background( // Added background
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        shape = RoundedCornerShape(8.dp)
-                    )
+                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                         shape = RoundedCornerShape(8.dp)
+                     )
                     .padding(8.dp), // Added padding
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -667,9 +684,13 @@ fun PlayerArea(
                         .size(100.dp, 150.dp)
                         .offset(y = attackAnimationOffsetY.value.dp) // Apply animated offset
                 )
-                if (showDamageText && isTakingDamage && damageAmount != null) {
+                androidx.compose.animation.AnimatedVisibility( // Use the alias here
+                    visible = showDamageText && isTakingDamage && damageAmount != null,
+                    enter = fadeIn(animationSpec = tween(250)) + scaleIn(animationSpec = tween(250), initialScale = 0.8f),
+                    exit = fadeOut(animationSpec = tween(300))
+                ) {
                     Text(
-                        text = "-${damageAmount}",
+                        text = "-${damageAmount!!}",
                         style = MaterialTheme.typography.headlineMedium,
                         color = Color.Red,
                         modifier = Modifier
