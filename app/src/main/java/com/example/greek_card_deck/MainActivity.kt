@@ -22,8 +22,12 @@ import androidx.compose.ui.unit.dp
 import com.example.greek_card_deck.ui.theme.GreekCardDeckTheme
 import android.util.Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -306,7 +310,9 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
         Column(
-            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceAround
         ) {
@@ -314,10 +320,12 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             Text(text = gameMessage, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 16.dp))
 
             if (gameState != GameState.PRE_GAME && gameMode != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.SpaceAround,
-                    verticalAlignment = Alignment.Top
+                Column( // Changed from Row to Column
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f), // This Column takes up available vertical space from the parent
+                    verticalArrangement = Arrangement.SpaceAround, // Distribute PlayerAreas evenly
+                    horizontalAlignment = Alignment.CenterHorizontally // Center PlayerAreas if they don't fill width (they will)
                 ) {
                     PlayerArea(
                         player = Player.PLAYER1,
@@ -331,12 +339,16 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 handleAttack(player1CurrentCard!!, player2CurrentCard!!, attack)
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f) // Player 1 area takes 1/2 of this Column's height
+                            .fillMaxWidth(), // Player 1 area takes full width
                         showDamageText = showDamageDisplay,
                         damageAmount = damageDisplayValue,
                         isTakingDamage = damageDisplayPlayer == Player.PLAYER1,
                         isAiControlled = false
                     )
+                    // You could add a Divider here if you want a visual separation:
+                    // Divider(modifier = Modifier.padding(horizontal = 16.dp))
                     PlayerArea(
                         player = Player.PLAYER2,
                         currentCard = player2CurrentCard,
@@ -349,15 +361,15 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 handleAttack(player2CurrentCard!!, player1CurrentCard!!, attack)
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f) // Player 2 area takes 1/2 of this Column's height
+                            .fillMaxWidth(), // Player 2 area takes full width
                         showDamageText = showDamageDisplay,
                         damageAmount = damageDisplayValue,
                         isTakingDamage = damageDisplayPlayer == Player.PLAYER2,
                         isAiControlled = gameMode == GameMode.PLAYER_VS_AI
                     )
                 }
-            } else {
-                //Spacer(modifier = Modifier.weight(1f)) // This Spacer might not be needed if PRE_GAME Box fills size
             }
 
             if (gameState == GameState.PRE_GAME || gameState == GameState.GAME_OVER) {
@@ -437,7 +449,7 @@ fun PlayerArea(
     player: Player,
     currentCard: Card?,
     hand: List<Card>,
-    isCurrentTurn: Boolean, // Still useful for highlighting active player or showing attack buttons
+    isCurrentTurn: Boolean,
     gameState: GameState,
     onCardSelectedFromHand: (Int) -> Unit,
     onAttackSelected: (Card.Attack) -> Unit,
@@ -447,11 +459,32 @@ fun PlayerArea(
     isTakingDamage: Boolean,
     isAiControlled: Boolean
 ) {
+    val scrollState = rememberScrollState()
+
+    val activeTurnModifier = if (isCurrentTurn && (gameState == GameState.PLAYER1_TURN || gameState == GameState.PLAYER2_TURN)) {
+        Modifier
+            .background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
+                RoundedCornerShape(8.dp)
+            ) // Subtle background tint
+            .border(
+                2.dp, MaterialTheme.colorScheme.primary,
+                androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+            ) // Border
+    } else {
+        Modifier // No special styling if not active turn or not in attack phase
+    }
+
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top,
-        modifier = modifier.padding(8.dp).fillMaxHeight()
+        modifier = modifier // Original modifier passed to PlayerArea (e.g., for weight and fillMaxWidth)
+            .then(activeTurnModifier) // Apply the conditional border and background
+            .padding(8.dp) // Existing padding for content within the PlayerArea
+            .fillMaxHeight()
+            .verticalScroll(scrollState)
     ) {
+        // ... rest of the PlayerArea content
         Text(text = if (isAiControlled && player == Player.PLAYER2) "Player 2 (AI)" else player.name.toString(), style = MaterialTheme.typography.titleMedium)
         Spacer(modifier = Modifier.height(4.dp))
         Text(text = "Hand: ${hand.size}", style = MaterialTheme.typography.bodySmall)
@@ -462,7 +495,9 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(130.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -484,7 +519,9 @@ fun PlayerArea(
             Text("Select a Card:", style = MaterialTheme.typography.titleSmall)
             Spacer(modifier = Modifier.height(8.dp))
             LazyRow(
-                modifier = Modifier.fillMaxWidth().height(130.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -503,7 +540,9 @@ fun PlayerArea(
             }
         }
         else if (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && isAiControlled) {
-            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier.height(130.dp).wrapContentHeight())
+            Text("AI is choosing...", style = MaterialTheme.typography.bodySmall, modifier = Modifier
+                .height(130.dp)
+                .wrapContentHeight())
         }
 
 
@@ -521,7 +560,10 @@ fun PlayerArea(
                         color = Color.Red,
                         modifier = Modifier
                             .offset(y = (-20).dp)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f), CircleShape)
+                            .background(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+                                CircleShape
+                            )
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                 }
@@ -540,7 +582,9 @@ fun PlayerArea(
                             card.attacks.forEach { attack ->
                                 Button(
                                     onClick = { onAttackSelected(attack) },
-                                    modifier = Modifier.padding(top = 4.dp).fillMaxWidth()
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .fillMaxWidth()
                                 ) {
                                     Text("${attack.name} (${attack.damage})")
                                 }
