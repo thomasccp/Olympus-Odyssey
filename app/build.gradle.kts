@@ -8,12 +8,26 @@ android {
     namespace = "com.example.greek_card_deck"
     compileSdk = 36
 
+    signingConfigs {
+        create("release") {
+            val keystoreFile = project.property("OLYMPUS_ODYSSEY_KEYSTORE_FILE") as String
+            val keystorePassword = project.property("OLYMPUS_ODYSSEY_KEYSTORE_PASSWORD") as String
+            val keyAlias = project.property("OLYMPUS_ODYSSEY_KEY_ALIAS") as String
+            val keyPassword = project.property("OLYMPUS_ODYSSEY_KEY_PASSWORD") as String
+
+            storeFile = file(keystoreFile)
+            storePassword = keystorePassword
+            this.keyAlias = keyAlias
+            this.keyPassword = keyPassword
+        }
+    }
+
     defaultConfig {
-        applicationId = "com.example.greek_card_deck"
+        applicationId = "com.liquid922.olympusodyssey"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -25,6 +39,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
