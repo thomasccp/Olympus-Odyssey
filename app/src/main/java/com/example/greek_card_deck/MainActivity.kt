@@ -213,10 +213,42 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         gameState = nextGameState
     }
 
-    LaunchedEffect(gameState) {
+    LaunchedEffect(gameState, gameMode) {
         if (gameState == GameState.ROUND_PROCESSING) {
             delay(if (showDamageDisplay) 500L else 100L)
             processRoundEnd()
+        } else if (gameMode == GameMode.PLAYER_VS_AI) {
+            when (gameState) {
+                GameState.PLAYER2_SELECT_CARD -> {
+                    delay(1500L) // Simulate AI thinking
+                    if (player2Hand.isNotEmpty()) {
+                        val randomIndex = Random.nextInt(player2Hand.size)
+                        playerSelectsCard(Player.PLAYER2, randomIndex)
+                    } else if (player2CurrentCard == null) {
+                         gameState = GameState.GAME_OVER
+                    }
+                }
+                GameState.PLAYER2_TURN -> {
+                    delay(1500L) // Simulate AI thinking
+                    val aiCard = player2CurrentCard
+                    val playerCard = player1CurrentCard
+                    if (aiCard != null && playerCard != null) {
+                        // AI now prioritizes high damage move
+                        val bestAttack = aiCard.attacks.maxByOrNull { it.damage } ?: aiCard.attacks.random()
+                        handleAttack(aiCard, playerCard, bestAttack)
+                    } else {
+                        // Safety check: if cards are missing, force a round process or state fix
+                        if (aiCard == null && player2Hand.isNotEmpty()) {
+                            gameState = GameState.PLAYER2_SELECT_CARD
+                        } else if (playerCard == null && player1Hand.isNotEmpty()) {
+                            gameState = GameState.PLAYER1_SELECT_CARD
+                        } else {
+                            processRoundEnd()
+                        }
+                    }
+                }
+                else -> {}
+            }
         }
     }
 
@@ -338,6 +370,17 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                             }
                         }
                     }
+                }
+            }
+
+            // Return to Main Menu Button during gameplay
+            if (gameState != GameState.PRE_GAME && gameState != GameState.GAME_OVER) {
+                Button(
+                    onClick = { gameState = GameState.PRE_GAME },
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red.copy(alpha = 0.6f))
+                ) {
+                    Text("Return to Main Menu", color = Color.White)
                 }
             }
         }
