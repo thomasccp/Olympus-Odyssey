@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -418,6 +419,9 @@ fun PlayerArea(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.padding(8.dp).fillMaxWidth()
     ) {
+        val playerName = if (player == Player.PLAYER1) "Player 1" else if (isAiControlled) "AI" else "Player 2"
+        Text("$playerName - Cards Left: ${hand.size}", color = Color.DarkGray, style = MaterialTheme.typography.labelMedium)
+
         if ((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) ||
             (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled)) {
             Text("Select a Card:", color = Color.White)
@@ -438,7 +442,16 @@ fun PlayerArea(
                         }
                     }
                     Text(currentCard.name, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text("HP: ${currentCard.hp}", color = Color.Yellow)
+                    
+                    val hpProgress = currentCard.hp.toFloat() / currentCard.maxHp.toFloat()
+                    LinearProgressIndicator(
+                        progress = { hpProgress },
+                        modifier = Modifier.width(100.dp).height(12.dp).padding(vertical = 2.dp),
+                        color = if (hpProgress > 0.5f) Color.Green else if (hpProgress > 0.2f) Color.Yellow else Color.Red,
+                        trackColor = Color.Gray.copy(alpha = 0.3f),
+                        strokeCap = StrokeCap.Round
+                    )
+                    Text("HP: ${currentCard.hp} / ${currentCard.maxHp}", color = Color.DarkGray, style = MaterialTheme.typography.labelSmall)
                 }
 
                 if (isCurrentTurn && !isAiControlled && gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
