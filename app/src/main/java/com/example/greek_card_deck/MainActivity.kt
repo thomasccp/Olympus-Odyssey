@@ -104,6 +104,11 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     var showHelpDialog by remember { mutableStateOf(false) }
     var winnerName by remember { mutableStateOf("") }
 
+    // THEME: Graphite & Glass
+    val graphiteColor = Color(0xFF2D2D2D)
+    val glassColor = Color.White.copy(alpha = 0.7f)
+    val glassBorder = Color.White.copy(alpha = 0.4f)
+
     LaunchedEffect(showDamageDisplay) {
         if (showDamageDisplay) {
             delay(2000L)
@@ -331,16 +336,16 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     if (showHelpDialog) {
         AlertDialog(
             onDismissRequest = { showHelpDialog = false },
-            title = { Text("How to Play Olympus Odyssey") },
+            title = { Text("How to Play Olympus Odyssey", color = graphiteColor) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text("1. Select a Card: Each player chooses a mythological figure from their hand.", style = MaterialTheme.typography.bodyMedium)
+                    Text("1. Select a Card: Each player chooses a mythological figure from their hand.", style = MaterialTheme.typography.bodyMedium, color = graphiteColor)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("2. Battle: Players take turns selecting attacks to reduce the opponent's HP to 0.", style = MaterialTheme.typography.bodyMedium)
+                    Text("2. Battle: Players take turns selecting attacks to reduce the opponent's HP to 0.", style = MaterialTheme.typography.bodyMedium, color = graphiteColor)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("3. Defeat: When a card is defeated, the player must choose a new one.", style = MaterialTheme.typography.bodyMedium)
+                    Text("3. Defeat: When a card is defeated, the player must choose a new one.", style = MaterialTheme.typography.bodyMedium, color = graphiteColor)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("4. Win: The last player with cards remaining in their hand wins the odyssey!", style = MaterialTheme.typography.bodyMedium)
+                    Text("4. Win: The last player with cards remaining in their hand wins the odyssey!", style = MaterialTheme.typography.bodyMedium, color = graphiteColor)
                 }
             },
             confirmButton = { Button(onClick = { showHelpDialog = false }) { Text("Got it!") } }
@@ -352,16 +357,18 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             modifier = Modifier.padding(innerPadding).fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = "Olympus Odyssey", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 8.dp))
+            Text(text = "Olympus Odyssey", style = MaterialTheme.typography.headlineSmall, color = graphiteColor, modifier = Modifier.padding(top = 8.dp), fontWeight = FontWeight.SemiBold)
             Text(
                 text = gameMessage,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-                color = Color.Black, // Solid black for maximum contrast
+                color = graphiteColor,
+                fontWeight = FontWeight.Normal,
                 modifier = Modifier
                     .fillMaxWidth(0.9f)
                     .padding(vertical = 8.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f), RoundedCornerShape(12.dp))
+                    .background(glassColor, RoundedCornerShape(20.dp))
+                    .border(BorderStroke(1.dp, glassBorder), RoundedCornerShape(20.dp))
                     .padding(16.dp)
             )
 
@@ -413,15 +420,16 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .padding(16.dp)
-                                    .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
+                                    .background(glassColor, RoundedCornerShape(24.dp))
+                                    .border(BorderStroke(1.dp, glassBorder), RoundedCornerShape(24.dp))
                                     .padding(32.dp)
                             ) {
-                                Text("GAME OVER", style = MaterialTheme.typography.headlineLarge, color = Color.Black, fontWeight = FontWeight.Black)
+                                Text("GAME OVER", style = MaterialTheme.typography.headlineLarge, color = graphiteColor, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     text = if (winnerName == "AI") "You Lost!" else "$winnerName Wins!",
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = Color(0xFF3E2723), // Darker Brown for both victory and defeat
-                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (winnerName == "AI") Color(0xFFC62828) else Color(0xFF2E7D32), 
+                                    fontWeight = FontWeight.Medium,
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(32.dp))
@@ -466,7 +474,10 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     damageAmount = if (damageDisplayPlayer == Player.PLAYER1) damageDisplayValue else reflectedDamageValue,
                                     isTakingDamage = (damageDisplayPlayer == Player.PLAYER1 && damageDisplayValue != null) || (damageDisplayPlayer == Player.PLAYER2 && reflectedDamageValue != null),
                                     isAiControlled = false,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    glassColor = glassColor,
+                                    glassBorder = glassBorder,
+                                    graphiteColor = graphiteColor
                                 )
                                 PlayerArea(
                                     player = Player.PLAYER2,
@@ -480,7 +491,10 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     damageAmount = if (damageDisplayPlayer == Player.PLAYER2) damageDisplayValue else reflectedDamageValue,
                                     isTakingDamage = (damageDisplayPlayer == Player.PLAYER2 && damageDisplayValue != null) || (damageDisplayPlayer == Player.PLAYER1 && reflectedDamageValue != null),
                                     isAiControlled = gameMode == GameMode.PLAYER_VS_AI,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    glassColor = glassColor,
+                                    glassBorder = glassBorder,
+                                    graphiteColor = graphiteColor
                                 )
                             }
                         }
@@ -514,7 +528,10 @@ fun PlayerArea(
     damageAmount: Int?,
     isTakingDamage: Boolean,
     isAiControlled: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    glassColor: Color = Color.White.copy(alpha = 0.7f),
+    glassBorder: Color = Color.White.copy(alpha = 0.4f),
+    graphiteColor: Color = Color(0xFF2D2D2D)
 ) {
     val coroutineScope = rememberCoroutineScope()
     val attackAnimationOffsetY = remember { Animatable(0f) }
@@ -524,7 +541,21 @@ fun PlayerArea(
         modifier = modifier.padding(8.dp).fillMaxWidth()
     ) {
         val playerName = if (player == Player.PLAYER1) "Player 1" else if (isAiControlled) "AI" else "Player 2"
-        Text("$playerName - Cards Left: ${hand.size}", color = Color.White, style = MaterialTheme.typography.labelMedium)
+        
+        Surface(
+            color = glassColor,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(0.5.dp, glassBorder),
+            modifier = Modifier.padding(bottom = 6.dp)
+        ) {
+            Text(
+                "$playerName - Cards Left: ${hand.size}", 
+                color = graphiteColor.copy(alpha = 0.8f), 
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
 
         if ((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) ||
             (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled)) {
@@ -533,14 +564,14 @@ fun PlayerArea(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth(0.98f)
-                    .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
                     .padding(vertical = 12.dp, horizontal = 4.dp)
             ) {
                 Text(
                     "Swipe to Browse Hand ◀ ▶",
-                    color = Color.White.copy(alpha = 0.9f),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
 
@@ -554,7 +585,7 @@ fun PlayerArea(
                             card,
                             Modifier
                                 .size(85.dp, 125.dp)
-                                .border(2.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                .border(BorderStroke(1.dp, glassBorder), RoundedCornerShape(8.dp))
                                 .clickable { onCardSelectedFromHand(index) }
                                 .padding(2.dp)
                         )
@@ -569,20 +600,31 @@ fun PlayerArea(
                     Box(contentAlignment = Alignment.TopCenter) {
                         CardImage(currentCard, Modifier.size(100.dp, 150.dp).offset(y = attackAnimationOffsetY.value.dp))
                         if (showDamageText && isTakingDamage && damageAmount != null && damageAmount > 0) {
-                            Text("-${damageAmount}", style = MaterialTheme.typography.headlineLarge, color = Color.Red, modifier = Modifier.offset(y = (-20).dp))
+                            Text("-${damageAmount}", style = MaterialTheme.typography.headlineLarge, color = Color(0xFFD32F2F), modifier = Modifier.offset(y = (-20).dp))
                         }
                     }
-                    Text(currentCard.name, fontWeight = FontWeight.Bold, color = Color.White)
                     
-                    val hpProgress = currentCard.hp.toFloat() / currentCard.maxHp.toFloat()
-                    LinearProgressIndicator(
-                        progress = { hpProgress },
-                        modifier = Modifier.width(100.dp).height(12.dp).padding(vertical = 2.dp),
-                        color = if (hpProgress > 0.5f) Color.Green else if (hpProgress > 0.2f) Color.Yellow else Color.Red,
-                        trackColor = Color.Gray.copy(alpha = 0.3f),
-                        strokeCap = StrokeCap.Round
-                    )
-                    Text("HP: ${currentCard.hp} / ${currentCard.maxHp}", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    // Elegant HP Box (Graphite & Glass)
+                    Surface(
+                        color = glassColor,
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, glassBorder),
+                        modifier = Modifier.padding(top = 10.dp)
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                            Text(currentCard.name, fontWeight = FontWeight.SemiBold, color = graphiteColor, fontSize = 16.sp)
+                            
+                            val hpProgress = currentCard.hp.toFloat() / currentCard.maxHp.toFloat()
+                            LinearProgressIndicator(
+                                progress = { hpProgress },
+                                modifier = Modifier.width(100.dp).height(6.dp).padding(vertical = 6.dp).clip(RoundedCornerShape(3.dp)),
+                                color = if (hpProgress > 0.5f) Color(0xFF43A047) else if (hpProgress > 0.2f) Color(0xFFFFB300) else Color(0xFFE53935),
+                                trackColor = graphiteColor.copy(alpha = 0.05f),
+                                strokeCap = StrokeCap.Round
+                            )
+                            Text("HP: ${currentCard.hp} / ${currentCard.maxHp}", color = graphiteColor.copy(alpha = 0.7f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Normal)
+                        }
+                    }
                 }
 
                 if (isCurrentTurn && !isAiControlled && gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
@@ -624,20 +666,20 @@ fun CardImage(card: Card, modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.7f))
+                    .background(Color.Black.copy(alpha = 0.6f))
                     .padding(vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
                     text = "PASSIVE: REFLECT",
-                    color = Color.Yellow,
+                    color = Color.Yellow.copy(alpha = 0.9f),
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     fontSize = 8.sp
                 )
                 Text(
                     text = "ATTACK: PUNCH (5)",
-                    color = Color.White,
+                    color = Color.White.copy(alpha = 0.9f),
                     style = MaterialTheme.typography.labelSmall,
                     fontSize = 7.sp
                 )
