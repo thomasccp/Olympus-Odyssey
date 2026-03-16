@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 enum class Player { PLAYER1, PLAYER2 }
 enum class GameState {
     PRE_GAME,
+    DIFFICULTY_SELECTION,
     PLAYER1_SELECT_CARD,
     PLAYER2_SELECT_CARD,
     PLAYER1_TURN,
@@ -57,6 +58,12 @@ enum class GameState {
 enum class GameMode {
     PLAYER_VS_PLAYER,
     PLAYER_VS_AI
+}
+
+enum class AiDifficulty {
+    EASY,
+    NORMAL,
+    HARD
 }
 
 class MainActivity : ComponentActivity() {
@@ -85,6 +92,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     var gameMessage by remember { mutableStateOf("Select Game Mode") }
 
     var gameMode by remember { mutableStateOf<GameMode?>(null) }
+    var aiDifficulty by remember { mutableStateOf(AiDifficulty.NORMAL) }
 
     var damageDisplayValue by remember { mutableStateOf<Int?>(null) }
     var damageDisplayPlayer by remember { mutableStateOf<Player?>(null) }
@@ -223,7 +231,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         gameState = nextGameState
     }
 
-    LaunchedEffect(gameState, gameMode) {
+    LaunchedEffect(gameState, gameMode, aiDifficulty) {
         if (gameState == GameState.ROUND_PROCESSING) {
             delay(if (showDamageDisplay) 500L else 100L)
             processRoundEnd()
@@ -232,8 +240,24 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 GameState.PLAYER2_SELECT_CARD -> {
                     delay(1500L) // Simulate AI thinking
                     if (player2Hand.isNotEmpty()) {
-                        val randomIndex = Random.nextInt(player2Hand.size)
-                        playerSelectsCard(Player.PLAYER2, randomIndex)
+                        val indexToSelect = when (aiDifficulty) {
+                            AiDifficulty.EASY, AiDifficulty.NORMAL -> Random.nextInt(player2Hand.size)
+                            AiDifficulty.HARD -> {
+                                val p1Card = player1CurrentCard
+                                if (p1Card != null) {
+                                    val p1MaxDmg = p1Card.attacks.maxOfOrNull { it.damage } ?: 0
+                                    val survivors = player2Hand.filter { it.hp > p1MaxDmg }
+                                    if (survivors.isNotEmpty()) {
+                                        player2Hand.indexOf(survivors.maxBy { s -> s.attacks.maxOf { it.damage } })
+                                    } else {
+                                        player2Hand.indexOf(player2Hand.minBy { it.hp })
+                                    }
+                                } else {
+                                    player2Hand.indexOf(player2Hand.maxBy { it.hp })
+                                }
+                            }
+                        }
+                        playerSelectsCard(Player.PLAYER2, indexToSelect)
                     } else if (player2CurrentCard == null) {
                          gameState = GameState.GAME_OVER
                     }
@@ -243,11 +267,12 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                     val aiCard = player2CurrentCard
                     val playerCard = player1CurrentCard
                     if (aiCard != null && playerCard != null) {
-                        // AI now prioritizes high damage move
-                        val bestAttack = aiCard.attacks.maxByOrNull { it.damage } ?: aiCard.attacks.random()
+                        val bestAttack = when (aiDifficulty) {
+                            AiDifficulty.EASY -> aiCard.attacks.random()
+                            AiDifficulty.NORMAL, AiDifficulty.HARD -> aiCard.attacks.maxByOrNull { it.damage } ?: aiCard.attacks.random()
+                        }
                         handleAttack(aiCard, playerCard, bestAttack)
                     } else {
-                        // Safety check: if cards are missing, force a round process or state fix
                         if (aiCard == null && player2Hand.isNotEmpty()) {
                             gameState = GameState.PLAYER2_SELECT_CARD
                         } else if (playerCard == null && player1Hand.isNotEmpty()) {
@@ -302,7 +327,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(bottom = 48.dp)) {
                                 Button(onClick = { gameMode = GameMode.PLAYER_VS_PLAYER; startGameLogic() }, modifier = Modifier.fillMaxWidth(0.7f)) { Text("Play vs Human") }
                                 Spacer(modifier = Modifier.height(12.dp))
-                                Button(onClick = { gameMode = GameMode.PLAYER_VS_AI; startGameLogic() }, modifier = Modifier.fillMaxWidth(0.7f)) { Text("Play vs AI") }
+                                Button(onClick = { gameState = GameState.DIFFICULTY_SELECTION }, modifier = Modifier.fillMaxWidth(0.7f)) { Text("Play vs AI") }
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Button(
                                     onClick = { showHelpDialog = true },
@@ -311,7 +336,6 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 ) { Text("How to Play") }
                                 Spacer(modifier = Modifier.height(12.dp))
                                 TextButton(onClick = {
-                                    // Constructing email dynamically to avoid raw string exposure in code
                                     val u = "olympus.odyssey.dev"
                                     val d = "gmail.com"
                                     val intent = Intent(Intent.ACTION_SENDTO).apply {
@@ -320,6 +344,21 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     }
                                     context.startActivity(intent)
                                 }) { Text("Send Feedback", color = Color.White) }
+                            }
+                        }
+                    }
+                    GameState.DIFFICULTY_SELECTION -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Image(painter = painterResource(id = R.drawable.title_image), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(16.dp)).padding(24.dp)) {
+                                Text("Choose Difficulty", style = MaterialTheme.typography.headlineMedium, color = Color.White, modifier = Modifier.padding(bottom = 16.dp))
+                                Button(onClick = { aiDifficulty = AiDifficulty.EASY; gameMode = GameMode.PLAYER_VS_AI; startGameLogic() }, modifier = Modifier.fillMaxWidth(0.7f), colors = ButtonDefaults.buttonColors(containerColor = Color.Green, contentColor = Color.Black)) { Text("Easy") }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(onClick = { aiDifficulty = AiDifficulty.NORMAL; gameMode = GameMode.PLAYER_VS_AI; startGameLogic() }, modifier = Modifier.fillMaxWidth(0.7f), colors = ButtonDefaults.buttonColors(containerColor = Color.Yellow, contentColor = Color.Black)) { Text("Normal") }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(onClick = { aiDifficulty = AiDifficulty.HARD; gameMode = GameMode.PLAYER_VS_AI; startGameLogic() }, modifier = Modifier.fillMaxWidth(0.7f), colors = ButtonDefaults.buttonColors(containerColor = Color.Red, contentColor = Color.White)) { Text("Hard") }
+                                Spacer(modifier = Modifier.height(24.dp))
+                                TextButton(onClick = { gameState = GameState.PRE_GAME }) { Text("Back", color = Color.White) }
                             }
                         }
                     }
@@ -383,8 +422,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Return to Main Menu Button during gameplay
-            if (gameState != GameState.PRE_GAME && gameState != GameState.GAME_OVER) {
+            if (gameState != GameState.PRE_GAME && gameState != GameState.GAME_OVER && gameState != GameState.DIFFICULTY_SELECTION) {
                 Button(
                     onClick = { resetToMainMenu() },
                     modifier = Modifier.padding(bottom = 16.dp),
