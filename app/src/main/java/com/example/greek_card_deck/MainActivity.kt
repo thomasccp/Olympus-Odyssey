@@ -183,6 +183,8 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     }
 
     fun handleAttack(attackerCard: Card, defenderCard: Card, attack: Card.Attack) {
+        if (gameState == GameState.ROUND_PROCESSING) return // Prevent duplicate attacks
+
         var actualDamage = attack.damage
         var messagePrefix = ""
 
@@ -628,17 +630,25 @@ fun PlayerArea(
                     }
                 }
 
-                if (isCurrentTurn && !isAiControlled && gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
-                    Column(modifier = Modifier.padding(start = 16.dp)) {
+                val canShowButtons = isCurrentTurn && !isAiControlled && 
+                    (gameState == GameState.PLAYER1_TURN || gameState == GameState.PLAYER2_TURN)
+
+                if (canShowButtons) {
+                    Column(modifier = Modifier.padding(start = 20.dp)) {
                         currentCard.attacks.forEach { attack ->
-                            Button(onClick = {
-                                coroutineScope.launch {
-                                    attackAnimationOffsetY.animateTo(if (player == Player.PLAYER1) 20f else -20f, tween(100))
-                                    attackAnimationOffsetY.animateTo(0f, tween(100))
-                                }
-                                onAttackSelected(attack)
-                            }, modifier = Modifier.padding(bottom = 4.dp)) {
-                                Text("${attack.name} (${attack.damage})")
+                            Button(
+                                onClick = {
+                                    coroutineScope.launch {
+                                        attackAnimationOffsetY.animateTo(if (player == Player.PLAYER1) 25f else -25f, tween(100))
+                                        attackAnimationOffsetY.animateTo(0f, tween(100))
+                                    }
+                                    onAttackSelected(attack)
+                                }, 
+                                modifier = Modifier.padding(bottom = 6.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                elevation = ButtonDefaults.buttonColors().let { ButtonDefaults.elevatedButtonElevation(defaultElevation = 2.dp) }
+                            ) {
+                                Text("${attack.name} (${attack.damage})", fontWeight = FontWeight.Medium)
                             }
                         }
                     }
