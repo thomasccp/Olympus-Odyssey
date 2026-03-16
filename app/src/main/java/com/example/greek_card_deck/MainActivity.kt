@@ -119,6 +119,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         player1CurrentCard = null
         player2CurrentCard = null
         showDamageDisplay = false
+        winnerName = ""
     }
 
     fun startGameLogic() {
@@ -134,6 +135,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         player1CurrentCard = null
         player2CurrentCard = null
         showDamageDisplay = false
+        winnerName = ""
 
         if (player1Hand.isEmpty() || player2Hand.isEmpty()) {
             gameMessage = "Error: Not enough cards to start."
@@ -159,14 +161,14 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 gameMessage = if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI) is choosing..." else "Player 2, select card."
             } else if (player2CurrentCard != null) {
                 gameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
-                val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else "AI"
+                val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"
                 gameMessage = "$attacker's Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
             }
         } else {
             player2CurrentCard = activeCard
             if (player1CurrentCard != null) {
                 gameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
-                val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
+                val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"
                 gameMessage = "$attacker's Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
             } else {
                 gameState = GameState.PLAYER1_SELECT_CARD
@@ -230,12 +232,12 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 gameMessage = message + "\nDouble KO! It's a draw."
                 gameState = GameState.GAME_OVER
             } else if (player1Hand.isEmpty()) {
-                winnerName = "AI"
-                gameMessage = message + "\nAI Wins! Player 1 has no cards left."
+                winnerName = if (gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"
+                gameMessage = message + "\n$winnerName Wins! Player 1 has no cards left."
                 gameState = GameState.GAME_OVER
             } else if (player2Hand.isEmpty()) {
                 winnerName = "Player 1"
-                gameMessage = message + "\nPlayer 1 Wins! AI has no cards left."
+                gameMessage = message + "\nPlayer 1 Wins! ${if (gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"} has no cards left."
                 gameState = GameState.GAME_OVER
             } else {
                 // Both died. Force P1 to select first and ensure P1 attacks next per request
@@ -249,8 +251,8 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         if (p1Defeated) {
             player1CurrentCard = null
             if (player1Hand.isEmpty()) {
-                winnerName = "AI"
-                gameMessage = message + "\nAI Wins! Player 1 is defeated."
+                winnerName = if (gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"
+                gameMessage = message + "\n$winnerName Wins! Player 1 is defeated."
                 gameState = GameState.GAME_OVER
             } else {
                 currentTurn = Player.PLAYER1
@@ -262,14 +264,15 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 
         if (p2Defeated) {
             player2CurrentCard = null
+            val p2Label = if (gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"
             if (player2Hand.isEmpty()) {
                 winnerName = "Player 1"
-                gameMessage = message + "\nPlayer 1 Wins! AI is defeated."
+                gameMessage = message + "\nPlayer 1 Wins! $p2Label is defeated."
                 gameState = GameState.GAME_OVER
             } else {
                 currentTurn = Player.PLAYER2
                 gameState = GameState.PLAYER2_SELECT_CARD
-                gameMessage = message + "\nAI's card defeated! AI is selecting..."
+                gameMessage = message + "\n$p2Label's card defeated! Choosing next..."
             }
             return
         }
@@ -277,7 +280,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         // No one died, swap turns
         currentTurn = if (currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
         gameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
-        val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else "AI"
+        val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"
         gameMessage = "$attacker's Turn."
     }
 
@@ -354,7 +357,12 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 text = gameMessage,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(0.9f).padding(vertical = 8.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f), RoundedCornerShape(12.dp)).padding(16.dp)
+                color = Color.Black, // Solid black for maximum contrast
+                modifier = Modifier
+                    .fillMaxWidth(0.9f)
+                    .padding(vertical = 8.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.98f), RoundedCornerShape(12.dp))
+                    .padding(16.dp)
             )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -401,11 +409,44 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                     GameState.GAME_OVER -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Image(painter = painterResource(id = R.drawable.game_background), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("GAME OVER", style = MaterialTheme.typography.headlineLarge, color = Color.White)
-                                Text("$winnerName Wins!", style = MaterialTheme.typography.headlineMedium, color = Color.Yellow)
-                                Spacer(modifier = Modifier.height(24.dp))
-                                Button(onClick = { resetToMainMenu() }) { Text("Play Again") }
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .padding(16.dp)
+                                    .background(Color.White.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
+                                    .padding(32.dp)
+                            ) {
+                                Text("GAME OVER", style = MaterialTheme.typography.headlineLarge, color = Color.Black, fontWeight = FontWeight.Black)
+                                Text(
+                                    text = if (winnerName == "AI") "You Lost!" else "$winnerName Wins!",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = Color(0xFF3E2723), // Darker Brown for both victory and defeat
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(32.dp))
+                                Button(onClick = { resetToMainMenu() }, modifier = Modifier.fillMaxWidth(0.8f)) { Text("Play Again") }
+                                
+                                if (winnerName == "Player 1" || winnerName == "Player 2") {
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Button(
+                                        onClick = {
+                                            val sendIntent: Intent = Intent().apply {
+                                                action = Intent.ACTION_SEND
+                                                putExtra(Intent.EXTRA_TEXT, "I just won Olympus Odyssey as $winnerName! I am the champion of the gods! #OlympusOdyssey")
+                                                type = "text/plain"
+                                            }
+                                            val shareIntent = Intent.createChooser(sendIntent, "Share Your Victory")
+                                            context.startActivity(shareIntent)
+                                        },
+                                        modifier = Modifier.fillMaxWidth(0.8f),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50), contentColor = Color.White)
+                                    ) {
+                                        Icon(painter = painterResource(id = android.R.drawable.ic_menu_share), contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("Share Victory")
+                                    }
+                                }
                             }
                         }
                     }
@@ -483,7 +524,7 @@ fun PlayerArea(
         modifier = modifier.padding(8.dp).fillMaxWidth()
     ) {
         val playerName = if (player == Player.PLAYER1) "Player 1" else if (isAiControlled) "AI" else "Player 2"
-        Text("$playerName - Cards Left: ${hand.size}", color = Color.DarkGray, style = MaterialTheme.typography.labelMedium)
+        Text("$playerName - Cards Left: ${hand.size}", color = Color.White, style = MaterialTheme.typography.labelMedium)
 
         if ((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) ||
             (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled)) {
@@ -541,7 +582,7 @@ fun PlayerArea(
                         trackColor = Color.Gray.copy(alpha = 0.3f),
                         strokeCap = StrokeCap.Round
                     )
-                    Text("HP: ${currentCard.hp} / ${currentCard.maxHp}", color = Color.DarkGray, style = MaterialTheme.typography.labelSmall)
+                    Text("HP: ${currentCard.hp} / ${currentCard.maxHp}", color = Color.White, style = MaterialTheme.typography.labelSmall)
                 }
 
                 if (isCurrentTurn && !isAiControlled && gameState != GameState.PLAYER1_SELECT_CARD && gameState != GameState.PLAYER2_SELECT_CARD) {
