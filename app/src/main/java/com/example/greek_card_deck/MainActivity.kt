@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.ContentScale
@@ -483,10 +484,37 @@ fun PlayerArea(
 
         if ((gameState == GameState.PLAYER1_SELECT_CARD && player == Player.PLAYER1) ||
             (gameState == GameState.PLAYER2_SELECT_CARD && player == Player.PLAYER2 && !isAiControlled)) {
-            Text("Select a Card:", color = Color.White)
-            LazyRow(modifier = Modifier.fillMaxWidth().height(120.dp)) {
-                itemsIndexed(hand) { index, card ->
-                    CardImage(card, Modifier.size(80.dp, 120.dp).clickable { onCardSelectedFromHand(index) }.padding(4.dp))
+            
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth(0.98f)
+                    .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    .padding(vertical = 12.dp, horizontal = 4.dp)
+            ) {
+                Text(
+                    "Swipe to Browse Hand ◀ ▶",
+                    color = Color.White.copy(alpha = 0.9f),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().height(130.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(hand) { index, card ->
+                        CardImage(
+                            card,
+                            Modifier
+                                .size(85.dp, 125.dp)
+                                .border(2.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                .clickable { onCardSelectedFromHand(index) }
+                                .padding(2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -542,6 +570,7 @@ fun CardImage(card: Card, modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(id = if (resourceId != 0) resourceId else R.drawable.card_back),
         contentDescription = card.name,
-        modifier = modifier
+        modifier = modifier.clip(RoundedCornerShape(8.dp)),
+        contentScale = ContentScale.FillBounds
     )
 }
