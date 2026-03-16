@@ -99,6 +99,15 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    fun resetToMainMenu() {
+        gameState = GameState.PRE_GAME
+        gameMessage = "Select Game Mode"
+        gameMode = null
+        player1CurrentCard = null
+        player2CurrentCard = null
+        showDamageDisplay = false
+    }
+
     fun startGameLogic() {
         mainDeck.shuffle()
         val tempP1Hand = mutableListOf<Card>()
@@ -320,7 +329,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 Text("GAME OVER", style = MaterialTheme.typography.headlineLarge, color = Color.White)
                                 Text("$winnerName Wins!", style = MaterialTheme.typography.headlineMedium, color = Color.Yellow)
                                 Spacer(modifier = Modifier.height(24.dp))
-                                Button(onClick = { gameState = GameState.PRE_GAME }) { Text("Play Again") }
+                                Button(onClick = { resetToMainMenu() }) { Text("Play Again") }
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Button(onClick = {
                                     val sendIntent: Intent = Intent().apply {
@@ -376,7 +385,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             // Return to Main Menu Button during gameplay
             if (gameState != GameState.PRE_GAME && gameState != GameState.GAME_OVER) {
                 Button(
-                    onClick = { gameState = GameState.PRE_GAME },
+                    onClick = { resetToMainMenu() },
                     modifier = Modifier.padding(bottom = 16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Red.copy(alpha = 0.6f))
                 ) {
