@@ -541,6 +541,7 @@ fun PlayerArea(
         modifier = modifier.padding(8.dp).fillMaxWidth()
     ) {
         val playerName = if (player == Player.PLAYER1) "Player 1" else if (isAiControlled) "AI" else "Player 2"
+        val totalCardsLeft = hand.size + (if (currentCard != null) 1 else 0)
         
         Surface(
             color = glassColor,
@@ -549,7 +550,7 @@ fun PlayerArea(
             modifier = Modifier.padding(bottom = 6.dp)
         ) {
             Text(
-                "$playerName - Cards Left: ${hand.size}", 
+                "$playerName - Cards Left: $totalCardsLeft", 
                 color = graphiteColor.copy(alpha = 0.8f), 
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Normal,
