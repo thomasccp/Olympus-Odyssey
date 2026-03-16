@@ -96,6 +96,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 
     var damageDisplayValue by remember { mutableStateOf<Int?>(null) }
     var damageDisplayPlayer by remember { mutableStateOf<Player?>(null) }
+    var reflectedDamageValue by remember { mutableStateOf<Int?>(null) }
     var showDamageDisplay by remember { mutableStateOf(false) }
 
     var showHelpDialog by remember { mutableStateOf(false) }
@@ -105,6 +106,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         if (showDamageDisplay) {
             delay(2000L)
             showDamageDisplay = false
+            reflectedDamageValue = null
         }
     }
 
@@ -188,9 +190,26 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         defenderCard.takeDamage(actualDamage)
         damageDisplayValue = actualDamage
         damageDisplayPlayer = if (currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+
+        // ANICETUS REFLECT LOGIC
+        if (defenderCard.name == "Anicetus") {
+            attackerCard.takeDamage(actualDamage)
+            reflectedDamageValue = actualDamage // Show damage on attacker too
+            messagePrefix += "Anicetus reflects the damage! "
+        } else if (attackerCard.name == "Anicetus" && attack.name == "Reflect") {
+            messagePrefix = "Anicetus prepares to reflect incoming damage! "
+        }
+
+        // FORCE UI UPDATE FOR BOTH CARDS
+        player1CurrentCard = player1CurrentCard?.cloneWithCurrentState()
+        player2CurrentCard = player2CurrentCard?.cloneWithCurrentState()
+
         showDamageDisplay = true
 
         gameMessage = messagePrefix + "${attackerCard.name} used ${attack.name}! ${defenderCard.name} HP: ${defenderCard.hp}"
+        if (defenderCard.name == "Anicetus") {
+            gameMessage += ", ${attackerCard.name} HP: ${attackerCard.hp}"
+        }
         gameState = GameState.ROUND_PROCESSING
     }
 
@@ -202,84 +221,99 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 
         val attackerWhoseTurnJustEnded = currentTurn
         val defenderPlayer = if (attackerWhoseTurnJustEnded == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+        
         val defendingCard = if (defenderPlayer == Player.PLAYER1) p1Card else p2Card
         val defenderHand = if (defenderPlayer == Player.PLAYER1) player1Hand else player2Hand
-        val defenderName = if (defenderPlayer == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
+        val defenderName = if (defenderPlayer == Player.PLAYER1) "Player 1" else "AI"
+
+        val attackingCard = if (attackerWhoseTurnJustEnded == Player.PLAYER1) p1Card else p2Card
+        val attackerHand = if (attackerWhoseTurnJustEnded == Player.PLAYER1) player1Hand else player2Hand
+        val attackerName = if (attackerWhoseTurnJustEnded == Player.PLAYER1) "Player 1" else "AI"
+
+        var someoneDied = false
 
         if (defendingCard?.isDefeated() == true) {
             message += "\n${defendingCard.name} is defeated!"
             if (defenderPlayer == Player.PLAYER1) player1CurrentCard = null else player2CurrentCard = null
-
-            if (defenderHand.isNotEmpty()) {
-                message += "\n$defenderName, select your next card."
+            someoneDied = true
+            
+            if (defenderHand.isEmpty()) {
+                winnerName = attackerName
+                message = "$winnerName Wins the Odyssey!"
+                nextGameState = GameState.GAME_OVER
+            } else {
                 nextGameState = if (defenderPlayer == Player.PLAYER1) GameState.PLAYER1_SELECT_CARD else GameState.PLAYER2_SELECT_CARD
                 currentTurn = defenderPlayer
-            } else {
-                winnerName = if (attackerWhoseTurnJustEnded == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
-                message = "$winnerName Wins!"
-                nextGameState = GameState.GAME_OVER
+                message += "\n$defenderName, select your next card."
             }
         }
 
-        if (nextGameState != GameState.GAME_OVER && nextGameState == GameState.ROUND_PROCESSING) {
+        if (nextGameState != GameState.GAME_OVER && attackingCard?.isDefeated() == true) {
+            message += "\n${attackingCard.name} is defeated by reflection!"
+            if (attackerWhoseTurnJustEnded == Player.PLAYER1) player1CurrentCard = null else player2CurrentCard = null
+            someoneDied = true
+
+            if (attackerHand.isEmpty()) {
+                winnerName = defenderName
+                message = "$winnerName Wins the Odyssey!"
+                nextGameState = GameState.GAME_OVER
+            } else {
+                // If both died, we prioritize defender replacement first, but attacker must also replace.
+                // We'll set the turn to the attacker after defender picks if needed.
+                nextGameState = if (attackerWhoseTurnJustEnded == Player.PLAYER1) GameState.PLAYER1_SELECT_CARD else GameState.PLAYER2_SELECT_CARD
+                currentTurn = attackerWhoseTurnJustEnded
+                message += "\n$attackerName, select your next card."
+            }
+        }
+
+        if (nextGameState != GameState.GAME_OVER && !someoneDied) {
             currentTurn = if (attackerWhoseTurnJustEnded == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
             nextGameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
-            val nextAttacker = if (currentTurn == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI)" else "Player 2"
+            val nextAttacker = if (currentTurn == Player.PLAYER1) "Player 1" else "AI"
             message = "$nextAttacker's Turn."
         }
+
         gameMessage = message.trim()
         gameState = nextGameState
     }
 
     LaunchedEffect(gameState, gameMode, aiDifficulty) {
         if (gameState == GameState.ROUND_PROCESSING) {
-            delay(if (showDamageDisplay) 500L else 100L)
+            delay(1500L) // Wait for user to see damage
             processRoundEnd()
         } else if (gameMode == GameMode.PLAYER_VS_AI) {
             when (gameState) {
                 GameState.PLAYER2_SELECT_CARD -> {
-                    delay(1500L) // Simulate AI thinking
+                    delay(1500L) 
                     if (player2Hand.isNotEmpty()) {
                         val indexToSelect = when (aiDifficulty) {
                             AiDifficulty.EASY, AiDifficulty.NORMAL -> Random.nextInt(player2Hand.size)
                             AiDifficulty.HARD -> {
                                 val p1Card = player1CurrentCard
-                                if (p1Card != null) {
-                                    val p1MaxDmg = p1Card.attacks.maxOfOrNull { it.damage } ?: 0
-                                    val survivors = player2Hand.filter { it.hp > p1MaxDmg }
-                                    if (survivors.isNotEmpty()) {
-                                        player2Hand.indexOf(survivors.maxBy { s -> s.attacks.maxOf { it.damage } })
-                                    } else {
-                                        player2Hand.indexOf(player2Hand.minBy { it.hp })
-                                    }
+                                if (p1Card != null && p1Card.name == "Anicetus") {
+                                    player2Hand.indexOf(player2Hand.minBy { it.hp }) // Sacrifice
                                 } else {
                                     player2Hand.indexOf(player2Hand.maxBy { it.hp })
                                 }
                             }
                         }
                         playerSelectsCard(Player.PLAYER2, indexToSelect)
-                    } else if (player2CurrentCard == null) {
-                         gameState = GameState.GAME_OVER
                     }
                 }
                 GameState.PLAYER2_TURN -> {
-                    delay(1500L) // Simulate AI thinking
+                    delay(1500L) 
                     val aiCard = player2CurrentCard
                     val playerCard = player1CurrentCard
                     if (aiCard != null && playerCard != null) {
-                        val bestAttack = when (aiDifficulty) {
+                        val attackToUse = when (aiDifficulty) {
                             AiDifficulty.EASY -> aiCard.attacks.random()
-                            AiDifficulty.NORMAL, AiDifficulty.HARD -> aiCard.attacks.maxByOrNull { it.damage } ?: aiCard.attacks.random()
+                            AiDifficulty.NORMAL -> aiCard.attacks.maxBy { it.damage }
+                            AiDifficulty.HARD -> {
+                                if (playerCard.name == "Anicetus") aiCard.attacks.minBy { it.damage }
+                                else aiCard.attacks.maxBy { it.damage }
+                            }
                         }
-                        handleAttack(aiCard, playerCard, bestAttack)
-                    } else {
-                        if (aiCard == null && player2Hand.isNotEmpty()) {
-                            gameState = GameState.PLAYER2_SELECT_CARD
-                        } else if (playerCard == null && player1Hand.isNotEmpty()) {
-                            gameState = GameState.PLAYER1_SELECT_CARD
-                        } else {
-                            processRoundEnd()
-                        }
+                        handleAttack(aiCard, playerCard, attackToUse)
                     }
                 }
                 else -> {}
@@ -336,10 +370,8 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 ) { Text("How to Play") }
                                 Spacer(modifier = Modifier.height(12.dp))
                                 TextButton(onClick = {
-                                    val u = "olympus.odyssey.dev"
-                                    val d = "gmail.com"
                                     val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                        data = Uri.parse("mailto:$u@$d")
+                                        data = Uri.parse("mailto:olympus.odyssey.dev@gmail.com")
                                         putExtra(Intent.EXTRA_SUBJECT, "Olympus Odyssey Feedback")
                                     }
                                     context.startActivity(intent)
@@ -370,17 +402,6 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 Text("$winnerName Wins!", style = MaterialTheme.typography.headlineMedium, color = Color.Yellow)
                                 Spacer(modifier = Modifier.height(24.dp))
                                 Button(onClick = { resetToMainMenu() }) { Text("Play Again") }
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(onClick = {
-                                    val sendIntent: Intent = Intent().apply {
-                                        action = Intent.ACTION_SEND
-                                        putExtra(Intent.EXTRA_TEXT, "I just won a battle in Olympus Odyssey! Can you beat me? #OlympusOdyssey")
-                                        type = "text/plain"
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, null))
-                                }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)) {
-                                    Text("Share Victory")
-                                }
                             }
                         }
                     }
@@ -397,8 +418,8 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     onCardSelectedFromHand = { playerSelectsCard(Player.PLAYER1, it) },
                                     onAttackSelected = { handleAttack(player1CurrentCard!!, player2CurrentCard!!, it) },
                                     showDamageText = showDamageDisplay,
-                                    damageAmount = damageDisplayValue,
-                                    isTakingDamage = damageDisplayPlayer == Player.PLAYER1,
+                                    damageAmount = if (damageDisplayPlayer == Player.PLAYER1) damageDisplayValue else reflectedDamageValue,
+                                    isTakingDamage = (damageDisplayPlayer == Player.PLAYER1 && damageDisplayValue != null) || (damageDisplayPlayer == Player.PLAYER2 && reflectedDamageValue != null),
                                     isAiControlled = false,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -411,8 +432,8 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     onCardSelectedFromHand = { playerSelectsCard(Player.PLAYER2, it) },
                                     onAttackSelected = { handleAttack(player2CurrentCard!!, player1CurrentCard!!, it) },
                                     showDamageText = showDamageDisplay,
-                                    damageAmount = damageDisplayValue,
-                                    isTakingDamage = damageDisplayPlayer == Player.PLAYER2,
+                                    damageAmount = if (damageDisplayPlayer == Player.PLAYER2) damageDisplayValue else reflectedDamageValue,
+                                    isTakingDamage = (damageDisplayPlayer == Player.PLAYER2 && damageDisplayValue != null) || (damageDisplayPlayer == Player.PLAYER1 && reflectedDamageValue != null),
                                     isAiControlled = gameMode == GameMode.PLAYER_VS_AI,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -475,7 +496,7 @@ fun PlayerArea(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(contentAlignment = Alignment.TopCenter) {
                         CardImage(currentCard, Modifier.size(100.dp, 150.dp).offset(y = attackAnimationOffsetY.value.dp))
-                        if (showDamageText && isTakingDamage) {
+                        if (showDamageText && isTakingDamage && damageAmount != null && damageAmount > 0) {
                             Text("-${damageAmount}", style = MaterialTheme.typography.headlineLarge, color = Color.Red, modifier = Modifier.offset(y = (-20).dp))
                         }
                     }
