@@ -43,7 +43,8 @@ public class Deck {
                 new Card.Attack("Distracting Faint", 40)
             )),
             new Card("Brontomelos", 400, Arrays.asList(
-                new Card.Attack("None", 0)
+                new Card.Attack("Thunder Stomp", 60),
+                new Card.Attack("Rumble", 40)
             )),
             new Card("Eros", 70, Arrays.asList(
                 new Card.Attack("Love Bind", 60),
