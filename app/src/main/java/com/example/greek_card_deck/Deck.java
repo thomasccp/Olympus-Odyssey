@@ -20,7 +20,7 @@ public class Deck {
                 new Card.Attack("Kick", 80)
             )),
             new Card("Anicetus", 10, Arrays.asList(
-                new Card.Attack("Reflect", 0)
+                new Card.Attack("Punch", 5)
             )),
             new Card("Aphrodite", 80, Arrays.asList(
                 new Card.Attack("Love Distract", 50),

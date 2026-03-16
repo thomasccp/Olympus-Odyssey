@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.greek_card_deck.ui.theme.GreekCardDeckTheme
 import android.util.Log
 import androidx.compose.animation.*
@@ -157,8 +158,9 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                 gameState = GameState.PLAYER2_SELECT_CARD
                 gameMessage = if (gameMode == GameMode.PLAYER_VS_AI) "Player 2 (AI) is choosing..." else "Player 2, select card."
             } else if (player2CurrentCard != null) {
-                gameState = GameState.PLAYER1_TURN
-                gameMessage = "Player 1's Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
+                gameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
+                val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else "AI"
+                gameMessage = "$attacker's Turn: ${player1CurrentCard?.name} vs ${player2CurrentCard?.name}"
             }
         } else {
             player2CurrentCard = activeCard
@@ -197,8 +199,6 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             attackerCard.takeDamage(actualDamage)
             reflectedDamageValue = actualDamage // Show damage on attacker too
             messagePrefix += "Anicetus reflects the damage! "
-        } else if (attackerCard.name == "Anicetus" && attack.name == "Reflect") {
-            messagePrefix = "Anicetus prepares to reflect incoming damage! "
         }
 
         // FORCE UI UPDATE FOR BOTH CARDS
@@ -217,65 +217,68 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     fun processRoundEnd() {
         val p1Card = player1CurrentCard
         val p2Card = player2CurrentCard
-        var message = gameMessage
-        var nextGameState = gameState
-
-        val attackerWhoseTurnJustEnded = currentTurn
-        val defenderPlayer = if (attackerWhoseTurnJustEnded == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+        val message = gameMessage
         
-        val defendingCard = if (defenderPlayer == Player.PLAYER1) p1Card else p2Card
-        val defenderHand = if (defenderPlayer == Player.PLAYER1) player1Hand else player2Hand
-        val defenderName = if (defenderPlayer == Player.PLAYER1) "Player 1" else "AI"
+        val p1Defeated = p1Card?.isDefeated() == true
+        val p2Defeated = p2Card?.isDefeated() == true
 
-        val attackingCard = if (attackerWhoseTurnJustEnded == Player.PLAYER1) p1Card else p2Card
-        val attackerHand = if (attackerWhoseTurnJustEnded == Player.PLAYER1) player1Hand else player2Hand
-        val attackerName = if (attackerWhoseTurnJustEnded == Player.PLAYER1) "Player 1" else "AI"
-
-        var someoneDied = false
-
-        if (defendingCard?.isDefeated() == true) {
-            message += "\n${defendingCard.name} is defeated!"
-            if (defenderPlayer == Player.PLAYER1) player1CurrentCard = null else player2CurrentCard = null
-            someoneDied = true
-            
-            if (defenderHand.isEmpty()) {
-                winnerName = attackerName
-                message = "$winnerName Wins the Odyssey!"
-                nextGameState = GameState.GAME_OVER
+        if (p1Defeated && p2Defeated) {
+            player1CurrentCard = null
+            player2CurrentCard = null
+            if (player1Hand.isEmpty() && player2Hand.isEmpty()) {
+                winnerName = "No one"
+                gameMessage = message + "\nDouble KO! It's a draw."
+                gameState = GameState.GAME_OVER
+            } else if (player1Hand.isEmpty()) {
+                winnerName = "AI"
+                gameMessage = message + "\nAI Wins! Player 1 has no cards left."
+                gameState = GameState.GAME_OVER
+            } else if (player2Hand.isEmpty()) {
+                winnerName = "Player 1"
+                gameMessage = message + "\nPlayer 1 Wins! AI has no cards left."
+                gameState = GameState.GAME_OVER
             } else {
-                nextGameState = if (defenderPlayer == Player.PLAYER1) GameState.PLAYER1_SELECT_CARD else GameState.PLAYER2_SELECT_CARD
-                currentTurn = defenderPlayer
-                message += "\n$defenderName, select your next card."
+                // Both died. Force P1 to select first and ensure P1 attacks next per request
+                currentTurn = Player.PLAYER1
+                gameState = GameState.PLAYER1_SELECT_CARD
+                gameMessage = message + "\nDouble KO! Player 1, select a new card."
             }
+            return
         }
 
-        if (nextGameState != GameState.GAME_OVER && attackingCard?.isDefeated() == true) {
-            message += "\n${attackingCard.name} is defeated by reflection!"
-            if (attackerWhoseTurnJustEnded == Player.PLAYER1) player1CurrentCard = null else player2CurrentCard = null
-            someoneDied = true
-
-            if (attackerHand.isEmpty()) {
-                winnerName = defenderName
-                message = "$winnerName Wins the Odyssey!"
-                nextGameState = GameState.GAME_OVER
+        if (p1Defeated) {
+            player1CurrentCard = null
+            if (player1Hand.isEmpty()) {
+                winnerName = "AI"
+                gameMessage = message + "\nAI Wins! Player 1 is defeated."
+                gameState = GameState.GAME_OVER
             } else {
-                // If both died, we prioritize defender replacement first, but attacker must also replace.
-                // We'll set the turn to the attacker after defender picks if needed.
-                nextGameState = if (attackerWhoseTurnJustEnded == Player.PLAYER1) GameState.PLAYER1_SELECT_CARD else GameState.PLAYER2_SELECT_CARD
-                currentTurn = attackerWhoseTurnJustEnded
-                message += "\n$attackerName, select your next card."
+                currentTurn = Player.PLAYER1
+                gameState = GameState.PLAYER1_SELECT_CARD
+                gameMessage = message + "\nPlayer 1's card defeated! Select a new one."
             }
+            return
         }
 
-        if (nextGameState != GameState.GAME_OVER && !someoneDied) {
-            currentTurn = if (attackerWhoseTurnJustEnded == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
-            nextGameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
-            val nextAttacker = if (currentTurn == Player.PLAYER1) "Player 1" else "AI"
-            message = "$nextAttacker's Turn."
+        if (p2Defeated) {
+            player2CurrentCard = null
+            if (player2Hand.isEmpty()) {
+                winnerName = "Player 1"
+                gameMessage = message + "\nPlayer 1 Wins! AI is defeated."
+                gameState = GameState.GAME_OVER
+            } else {
+                currentTurn = Player.PLAYER2
+                gameState = GameState.PLAYER2_SELECT_CARD
+                gameMessage = message + "\nAI's card defeated! AI is selecting..."
+            }
+            return
         }
 
-        gameMessage = message.trim()
-        gameState = nextGameState
+        // No one died, swap turns
+        currentTurn = if (currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+        gameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
+        val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else "AI"
+        gameMessage = "$attacker's Turn."
     }
 
     LaunchedEffect(gameState, gameMode, aiDifficulty) {
@@ -567,10 +570,37 @@ fun CardImage(card: Card, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val resourceId = context.resources.getIdentifier(resourceName, "drawable", context.packageName)
 
-    Image(
-        painter = painterResource(id = if (resourceId != 0) resourceId else R.drawable.card_back),
-        contentDescription = card.name,
-        modifier = modifier.clip(RoundedCornerShape(8.dp)),
-        contentScale = ContentScale.FillBounds
-    )
+    Box(modifier = modifier.clip(RoundedCornerShape(8.dp))) {
+        Image(
+            painter = painterResource(id = if (resourceId != 0) resourceId else R.drawable.card_back),
+            contentDescription = card.name,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.FillBounds
+        )
+        
+        if (card.name == "Anicetus") {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.7f))
+                    .padding(vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "PASSIVE: REFLECT",
+                    color = Color.Yellow,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp
+                )
+                Text(
+                    text = "ATTACK: PUNCH (5)",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 7.sp
+                )
+            }
+        }
+    }
 }
