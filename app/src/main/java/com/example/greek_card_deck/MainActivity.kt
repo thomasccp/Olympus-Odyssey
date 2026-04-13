@@ -21,10 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.example.greek_card_deck.ui.theme.GreekCardDeckTheme
 import android.util.Log
 import androidx.compose.animation.*
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,9 +30,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -105,14 +107,13 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 
     // THEME: Graphite & Glass
     val graphiteColor = Color(0xFF2D2D2D)
-    val glassColor = Color.White.copy(alpha = 0.45f) // More transparent for better glass effect
+    val glassColor = Color.White.copy(alpha = 0.45f) 
     val glassBorder = Color.White.copy(alpha = 0.3f)
 
     LaunchedEffect(showDamageDisplay) {
         if (showDamageDisplay) {
-            delay(2000L)
+            delay(1200L) // UI Duration
             showDamageDisplay = false
-            reflectedDamageValue = null
         }
     }
 
@@ -123,6 +124,9 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         player1CurrentCard = null
         player2CurrentCard = null
         showDamageDisplay = false
+        damageDisplayValue = null
+        damageDisplayPlayer = null
+        reflectedDamageValue = null
         winnerName = ""
     }
 
@@ -139,6 +143,9 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         player1CurrentCard = null
         player2CurrentCard = null
         showDamageDisplay = false
+        damageDisplayValue = null
+        damageDisplayPlayer = null
+        reflectedDamageValue = null
         winnerName = ""
 
         if (player1Hand.isEmpty() || player2Hand.isEmpty()) {
@@ -153,6 +160,11 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     }
 
     fun playerSelectsCard(player: Player, cardIndexInHand: Int) {
+        showDamageDisplay = false
+        damageDisplayValue = null
+        damageDisplayPlayer = null
+        reflectedDamageValue = null
+
         if (player == Player.PLAYER1) {
             val hand = player1Hand.toMutableList()
             if (cardIndexInHand < 0 || cardIndexInHand >= hand.size) return
@@ -187,8 +199,8 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
     }
 
     fun handleAttack(attackerCard: Card, defenderCard: Card, attack: Card.Attack) {
-        if (gameState == GameState.ROUND_PROCESSING) return // IMMEDIATE GUARD: Prevents multiple damage calculations
-        gameState = GameState.ROUND_PROCESSING // Set immediately to debounce clicks
+        if (gameState == GameState.ROUND_PROCESSING) return 
+        gameState = GameState.ROUND_PROCESSING 
 
         var actualDamage = attack.damage
         var messagePrefix = ""
@@ -208,14 +220,12 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         damageDisplayValue = actualDamage
         damageDisplayPlayer = if (currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
 
-        // ANICETUS REFLECT LOGIC
         if (defenderCard.name == "Anicetus") {
             attackerCard.takeDamage(actualDamage)
-            reflectedDamageValue = actualDamage // Show damage on attacker too
+            reflectedDamageValue = actualDamage 
             messagePrefix += "Anicetus reflects the damage! "
         }
 
-        // FORCE UI UPDATE FOR BOTH CARDS
         player1CurrentCard = player1CurrentCard?.cloneWithCurrentState()
         player2CurrentCard = player2CurrentCard?.cloneWithCurrentState()
 
@@ -232,6 +242,11 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
         val p2Card = player2CurrentCard
         val message = gameMessage
         
+        showDamageDisplay = false 
+        damageDisplayValue = null
+        damageDisplayPlayer = null
+        reflectedDamageValue = null
+
         val p1Defeated = p1Card?.isDefeated() == true
         val p2Defeated = p2Card?.isDefeated() == true
 
@@ -287,7 +302,6 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
             return
         }
 
-        // No one died, swap turns
         currentTurn = if (currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
         gameState = if (currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
         val attacker = if (currentTurn == Player.PLAYER1) "Player 1" else if (gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"
@@ -296,7 +310,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 
     LaunchedEffect(gameState, gameMode, aiDifficulty) {
         if (gameState == GameState.ROUND_PROCESSING) {
-            delay(1500L) // Wait for user to see damage
+            delay(1500L) 
             processRoundEnd()
         } else if (gameMode == GameMode.PLAYER_VS_AI) {
             when (gameState) {
@@ -308,7 +322,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                             AiDifficulty.HARD -> {
                                 val p1Card = player1CurrentCard
                                 if (p1Card != null && p1Card.name == "Anicetus") {
-                                    player2Hand.indexOf(player2Hand.minBy { it.hp }) // Sacrifice
+                                    player2Hand.indexOf(player2Hand.minBy { it.hp }) 
                                 } else {
                                     player2Hand.indexOf(player2Hand.maxBy { it.hp })
                                 }
@@ -419,7 +433,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     onClick = { aiDifficulty = AiDifficulty.EASY; gameMode = GameMode.PLAYER_VS_AI; startGameLogic() }, 
                                     modifier = Modifier.fillMaxWidth(0.7f), 
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFFC8E6C9), // Muted Forest Mint
+                                        containerColor = Color(0xFFC8E6C9), 
                                         contentColor = Color(0xFF2E7D32)
                                     )
                                 ) { Text("Easy", fontWeight = FontWeight.Medium) }
@@ -430,7 +444,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     onClick = { aiDifficulty = AiDifficulty.NORMAL; gameMode = GameMode.PLAYER_VS_AI; startGameLogic() }, 
                                     modifier = Modifier.fillMaxWidth(0.7f), 
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFFFFF9C4), // Sandstone Gold
+                                        containerColor = Color(0xFFFFF9C4), 
                                         contentColor = Color(0xFFF57F17)
                                     )
                                 ) { Text("Normal", fontWeight = FontWeight.Medium) }
@@ -441,7 +455,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     onClick = { aiDifficulty = AiDifficulty.HARD; gameMode = GameMode.PLAYER_VS_AI; startGameLogic() }, 
                                     modifier = Modifier.fillMaxWidth(0.7f), 
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFFFFCDD2), // Muted Rose
+                                        containerColor = Color(0xFFFFCDD2), 
                                         contentColor = Color(0xFFC62828)
                                     )
                                 ) { Text("Hard", fontWeight = FontWeight.Medium) }
@@ -467,7 +481,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                 Text(
                                     text = if (winnerName == "AI") "You Lost!" else "$winnerName Wins!",
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = Color(0xFF3E2723), // Dark high-contrast chocolate brown
+                                    color = Color(0xFF3E2723), 
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center
                                 )
@@ -508,7 +522,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     isCurrentTurn = currentTurn == Player.PLAYER1,
                                     gameState = gameState,
                                     onCardSelectedFromHand = { playerSelectsCard(Player.PLAYER1, it) },
-                                    onAttackSelected = { handleAttack(player1CurrentCard!!, player2CurrentCard!!, it) },
+                                    onAttackSelected = { player1CurrentCard?.let { p1 -> player2CurrentCard?.let { p2 -> handleAttack(p1, p2, it) } } },
                                     showDamageText = showDamageDisplay,
                                     damageAmount = if (damageDisplayPlayer == Player.PLAYER1) damageDisplayValue else reflectedDamageValue,
                                     isTakingDamage = (damageDisplayPlayer == Player.PLAYER1 && damageDisplayValue != null) || (damageDisplayPlayer == Player.PLAYER2 && reflectedDamageValue != null),
@@ -525,7 +539,7 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
                                     isCurrentTurn = currentTurn == Player.PLAYER2,
                                     gameState = gameState,
                                     onCardSelectedFromHand = { playerSelectsCard(Player.PLAYER2, it) },
-                                    onAttackSelected = { handleAttack(player2CurrentCard!!, player1CurrentCard!!, it) },
+                                    onAttackSelected = { player2CurrentCard?.let { p2 -> player1CurrentCard?.let { p1 -> handleAttack(p2, p1, it) } } },
                                     showDamageText = showDamageDisplay,
                                     damageAmount = if (damageDisplayPlayer == Player.PLAYER2) damageDisplayValue else reflectedDamageValue,
                                     isTakingDamage = (damageDisplayPlayer == Player.PLAYER2 && damageDisplayValue != null) || (damageDisplayPlayer == Player.PLAYER1 && reflectedDamageValue != null),
@@ -555,6 +569,65 @@ fun CardGameScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun DamageBurst(
+    visible: Boolean,
+    stableDamageAmount: Int,
+    modifier: Modifier = Modifier
+) {
+    // Calling AnimatedVisibility at top-level resolves ColumnScope receiver ambiguity
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(100)) + scaleIn(initialScale = 0.2f, animationSpec = tween(250, easing = EaseOutBack)),
+        exit = fadeOut(tween(500)) + slideOutVertically(targetOffsetY = { -200 }, animationSpec = tween(500)),
+        modifier = modifier
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            val infiniteTransition = rememberInfiniteTransition(label = "shockwave")
+            val ringScale by infiniteTransition.animateFloat(
+                initialValue = 1f,
+                targetValue = 2.5f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(400),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "scale"
+            )
+            val ringAlpha by infiniteTransition.animateFloat(
+                initialValue = 0.7f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(400),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "alpha"
+            )
+            
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .graphicsLayer(scaleX = ringScale, scaleY = ringScale, alpha = ringAlpha)
+                    .border(2.dp, if (stableDamageAmount > 40) Color.Red else Color.Yellow, CircleShape)
+            )
+
+            Text(
+                text = "-$stableDamageAmount",
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontWeight = FontWeight.Black,
+                    fontStyle = FontStyle.Italic,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.8f),
+                        offset = Offset(4f, 4f),
+                        blurRadius = 15f
+                    )
+                ),
+                color = if (stableDamageAmount > 40) Color(0xFFFF1744) else Color(0xFFFFD600), 
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
 fun PlayerArea(
     player: Player,
     currentCard: Card?,
@@ -574,6 +647,24 @@ fun PlayerArea(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val attackAnimationOffsetY = remember { Animatable(0f) }
+    val damageShakeOffsetX = remember { Animatable(0f) }
+
+    LaunchedEffect(isTakingDamage) {
+        if (isTakingDamage && (damageAmount ?: 0) > 0) {
+            repeat(3) {
+                damageShakeOffsetX.animateTo(10f, tween(40))
+                damageShakeOffsetX.animateTo(-10f, tween(40))
+            }
+            damageShakeOffsetX.animateTo(0f, tween(40))
+        }
+    }
+
+    var stableDamageAmount by remember { mutableStateOf(0) }
+    LaunchedEffect(damageAmount) {
+        if (damageAmount != null && damageAmount > 0) {
+            stableDamageAmount = damageAmount
+        }
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -582,7 +673,6 @@ fun PlayerArea(
         val playerName = if (player == Player.PLAYER1) "Player 1" else if (isAiControlled) "AI" else "Player 2"
         val totalCardsLeft = hand.size + (if (currentCard != null) 1 else 0)
         
-        // Cards Left Indicator
         Box(
             modifier = Modifier
                 .padding(bottom = 6.dp)
@@ -639,13 +729,20 @@ fun PlayerArea(
             if (currentCard != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(contentAlignment = Alignment.TopCenter) {
-                        CardImage(currentCard, Modifier.size(100.dp, 150.dp).offset(y = attackAnimationOffsetY.value.dp))
-                        if (showDamageText && isTakingDamage && damageAmount != null && damageAmount > 0) {
-                            Text("-${damageAmount}", style = MaterialTheme.typography.headlineLarge, color = Color(0xFFD32F2F), modifier = Modifier.offset(y = (-20).dp))
-                        }
+                        CardImage(
+                            currentCard, 
+                            Modifier
+                                .size(100.dp, 150.dp)
+                                .offset(x = damageShakeOffsetX.value.dp, y = attackAnimationOffsetY.value.dp)
+                        )
+                        
+                        DamageBurst(
+                            visible = showDamageText && isTakingDamage && damageAmount != null && damageAmount > 0,
+                            stableDamageAmount = stableDamageAmount,
+                            modifier = Modifier.offset(y = (-60).dp)
+                        )
                     }
                     
-                    // Unified HP Status Panel (No Surface tint)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -660,7 +757,6 @@ fun PlayerArea(
                         Spacer(modifier = Modifier.height(8.dp))
                         
                         val barColor = if (hpProgress > 0.5f) Color(0xFF43A047) else if (hpProgress > 0.2f) Color(0xFFFFB300) else Color(0xFFE53935)
-                        // Custom HP Bar with ultra-subtle track
                         Box(
                             modifier = Modifier
                                 .width(120.dp)
@@ -721,30 +817,5 @@ fun CardImage(card: Card, modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.FillBounds
         )
-        
-        if (card.name == "Anicetus") {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .padding(vertical = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "PASSIVE: REFLECT",
-                    color = Color.Yellow.copy(alpha = 0.9f),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 8.sp
-                )
-                Text(
-                    text = "ATTACK: PUNCH (5)",
-                    color = Color.White.copy(alpha = 0.9f),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontSize = 7.sp
-                )
-            }
-        }
     }
 }
