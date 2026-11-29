@@ -3,6 +3,7 @@ package com.example.greek_card_deck
 import com.example.greek_card_deck.model.AiDifficulty
 import com.example.greek_card_deck.model.Deck
 import com.example.greek_card_deck.model.PassiveAbility
+import com.example.greek_card_deck.model.SpecialPower
 import com.example.greek_card_deck.ui.CombatEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,5 +129,42 @@ class ExampleUnitTest {
         assertEquals(70, outcome.actualDamage)
         assertEquals(330, outcome.updatedDefender.hp)
         assertTrue(outcome.combatMessage.contains("Koalemos unleashes 7 random punches!"))
+    }
+
+    @Test
+    fun hadesAndHephaestus_haveConfiguredSpecialPowersAndSmartAiHelpers() {
+        val hades = findTemplate("Hades")
+        val hephaestus = findTemplate("Hephaestus")
+        val hercules = findTemplate("Hercules")
+        val anicetus = findTemplate("Anicetus")
+
+        assertEquals(SpecialPower.ReviveDefeatedCard, hades.specialPower)
+        assertEquals(SpecialPower.FreezeOpponent, hephaestus.specialPower)
+
+        // Hard AI revives the strongest fallen card (Hercules over Anicetus)
+        val graveyard = listOf(anicetus, hercules)
+        val reviveIdx = CombatEngine.selectAiReviveIndex(graveyard, AiDifficulty.HARD)
+        assertEquals(1, reviveIdx)
+        assertEquals("Hercules", graveyard[reviveIdx].name)
+
+        // Hard AI activates freeze against tanky Hercules (200 HP > 60 Trap DMG),
+        // but saves freeze when Trap (60 DMG) already one-shots 10-HP Anicetus
+        val trap = hephaestus.attacks.first { it.name == "Trap" }
+        assertTrue(
+            CombatEngine.shouldAiActivateFreeze(
+                aiCard = hephaestus,
+                playerCard = hercules,
+                chosenAttack = trap,
+                difficulty = AiDifficulty.HARD
+            )
+        )
+        assertFalse(
+            CombatEngine.shouldAiActivateFreeze(
+                aiCard = hephaestus,
+                playerCard = anicetus,
+                chosenAttack = trap,
+                difficulty = AiDifficulty.HARD
+            )
+        )
     }
 }

@@ -11,6 +11,7 @@ import com.example.greek_card_deck.model.GameMode
 import com.example.greek_card_deck.model.GameState
 import com.example.greek_card_deck.model.PassiveAbility
 import com.example.greek_card_deck.model.Player
+import com.example.greek_card_deck.model.SpecialPower
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,9 +25,13 @@ import kotlin.random.Random
 data class GameUiState(
     val player1Hand: List<Card> = emptyList(),
     val player2Hand: List<Card> = emptyList(),
+    val player1Graveyard: List<Card> = emptyList(),
+    val player2Graveyard: List<Card> = emptyList(),
     val player1CurrentCard: Card? = null,
     val player2CurrentCard: Card? = null,
     val currentTurn: Player = Player.PLAYER1,
+    val frozenPlayer: Player? = null,
+    val inspectedPlayer: Player? = null,
     val gameState: GameState = GameState.PRE_GAME,
     val gameMessage: String = "Select Game Mode",
     val gameMode: GameMode? = null,
@@ -36,7 +41,10 @@ data class GameUiState(
     val reflectedDamageValue: Int? = null,
     val showDamageDisplay: Boolean = false,
     val showHelpDialog: Boolean = false,
+    val showSettingsDialog: Boolean = false,
+    val showReviveDialog: Boolean = false,
     val showExitConfirmDialog: Boolean = false,
+    val isVibrationEnabled: Boolean = true,
     val isHandRevealedInPvp: Boolean = false,
     val isRollingMultiHit: Boolean = false,
     val spinTargetHits: Int? = null,
@@ -47,6 +55,13 @@ data class GameUiState(
         get() = gameState != GameState.PRE_GAME &&
             gameState != GameState.DIFFICULTY_SELECTION &&
             gameState != GameState.GAME_OVER
+
+    val inspectedCard: Card?
+        get() = when (inspectedPlayer) {
+            Player.PLAYER1 -> player1CurrentCard
+            Player.PLAYER2 -> player2CurrentCard
+            null -> null
+        }
 }
 
 data class AttackOutcome(
@@ -176,6 +191,45 @@ object CombatEngine {
         AttackEffect.Normal -> attack.damage
         is AttackEffect.RandomMultiHit -> attack.damage * ((effect.minHits + effect.maxHits) / 2)
     }
+
+    fun selectAiReviveIndex(
+        graveyard: List<Card>,
+        difficulty: AiDifficulty,
+        random: Random = Random.Default
+    ): Int {
+        if (graveyard.isEmpty()) return -1
+        return when (difficulty) {
+            AiDifficulty.EASY -> random.nextInt(graveyard.size)
+            AiDifficulty.NORMAL, AiDifficulty.HARD -> {
+                graveyard.indices.maxBy { idx ->
+                    val card = graveyard[idx]
+                    card.maxHp + card.attacks.maxOf { expectedDamage(it) }
+                }
+            }
+        }
+    }
+
+    fun shouldAiActivateFreeze(
+        aiCard: Card,
+        playerCard: Card,
+        chosenAttack: Card.Attack,
+        difficulty: AiDifficulty,
+        random: Random = Random.Default
+    ): Boolean {
+        if (aiCard.specialPower != SpecialPower.FreezeOpponent || aiCard.isSpecialPowerUsed) {
+            return false
+        }
+        return when (difficulty) {
+            AiDifficulty.EASY -> random.nextBoolean()
+            AiDifficulty.NORMAL -> true
+            AiDifficulty.HARD -> {
+                val reduction = (playerCard.passiveAbility as? PassiveAbility.DamageReduction)?.amount ?: 0
+                val projectedDamage = (expectedDamage(chosenAttack) - reduction).coerceAtLeast(0)
+                // Save freeze if this attack already defeats the opponent's active card
+                projectedDamage < playerCard.hp
+            }
+        }
+    }
 }
 
 class GameViewModel : ViewModel() {
@@ -188,6 +242,30 @@ class GameViewModel : ViewModel() {
 
     fun setShowHelpDialog(show: Boolean) {
         _uiState.update { it.copy(showHelpDialog = show) }
+    }
+
+    fun setShowSettingsDialog(show: Boolean) {
+        _uiState.update { it.copy(showSettingsDialog = show) }
+    }
+
+    fun setVibrationEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(isVibrationEnabled = enabled) }
+    }
+
+    fun setShowReviveDialog(show: Boolean) {
+        _uiState.update { it.copy(showReviveDialog = show) }
+    }
+
+    fun toggleInspectCard(player: Player) {
+        _uiState.update { state ->
+            val targetCard = if (player == Player.PLAYER1) state.player1CurrentCard else state.player2CurrentCard
+            val nextInspected = if (state.inspectedPlayer == player || targetCard == null) null else player
+            state.copy(inspectedPlayer = nextInspected)
+        }
+    }
+
+    fun dismissInspectedCard() {
+        _uiState.update { it.copy(inspectedPlayer = null) }
     }
 
     fun setShowExitConfirmDialog(show: Boolean) {
@@ -218,12 +296,14 @@ class GameViewModel : ViewModel() {
     fun resetToMainMenu() {
         activeTurnJob?.cancel()
         damageHideJob?.cancel()
-        _uiState.value = GameUiState()
+        val keepVibration = _uiState.value.isVibrationEnabled
+        _uiState.value = GameUiState(isVibrationEnabled = keepVibration)
     }
 
     private fun startNewMatch(mode: GameMode, difficulty: AiDifficulty) {
         activeTurnJob?.cancel()
         damageHideJob?.cancel()
+        val keepVibration = _uiState.value.isVibrationEnabled
 
         deck.resetAndShuffle()
         val p1Hand = mutableListOf<Card>()
@@ -238,6 +318,7 @@ class GameViewModel : ViewModel() {
                 gameMode = mode,
                 aiDifficulty = difficulty,
                 gameState = GameState.GAME_OVER,
+                isVibrationEnabled = keepVibration,
                 gameMessage = "Error: Not enough cards to start."
             )
             return
@@ -251,6 +332,7 @@ class GameViewModel : ViewModel() {
             gameMessage = "Player 1, select your card.",
             gameMode = mode,
             aiDifficulty = difficulty,
+            isVibrationEnabled = keepVibration,
             isHandRevealedInPvp = false
         )
     }
@@ -333,6 +415,75 @@ class GameViewModel : ViewModel() {
         }
 
         scheduleStateDrivenActions()
+    }
+
+    fun activateFreezePower() {
+        val state = _uiState.value
+        if (state.isRollingMultiHit || state.frozenPlayer != null) return
+
+        val isP1Turn = state.currentTurn == Player.PLAYER1 && state.gameState == GameState.PLAYER1_TURN
+        val isP2HumanTurn = state.currentTurn == Player.PLAYER2 &&
+            state.gameState == GameState.PLAYER2_TURN &&
+            state.gameMode != GameMode.PLAYER_VS_AI
+        if (!isP1Turn && !isP2HumanTurn) return
+
+        val attackerCard = (if (isP1Turn) state.player1CurrentCard else state.player2CurrentCard) ?: return
+        val defenderCard = (if (isP1Turn) state.player2CurrentCard else state.player1CurrentCard) ?: return
+        if (attackerCard.specialPower != SpecialPower.FreezeOpponent || attackerCard.isSpecialPowerUsed) return
+
+        val targetFrozenPlayer = if (isP1Turn) Player.PLAYER2 else Player.PLAYER1
+        val updatedAttacker = attackerCard.withSpecialPowerUsed()
+
+        _uiState.update {
+            it.copy(
+                player1CurrentCard = if (isP1Turn) updatedAttacker else it.player1CurrentCard,
+                player2CurrentCard = if (isP1Turn) it.player2CurrentCard else updatedAttacker,
+                frozenPlayer = targetFrozenPlayer,
+                gameMessage = "❄️ ${attackerCard.name} froze ${defenderCard.name} for 1 round! Choose an attack!"
+            )
+        }
+    }
+
+    fun reviveCardFromGraveyard(indexInGraveyard: Int) {
+        val state = _uiState.value
+        if (state.isRollingMultiHit) return
+
+        val isP1Turn = state.currentTurn == Player.PLAYER1 && state.gameState == GameState.PLAYER1_TURN
+        val isP2HumanTurn = state.currentTurn == Player.PLAYER2 &&
+            state.gameState == GameState.PLAYER2_TURN &&
+            state.gameMode != GameMode.PLAYER_VS_AI
+        if (!isP1Turn && !isP2HumanTurn) return
+
+        val attackerCard = (if (isP1Turn) state.player1CurrentCard else state.player2CurrentCard) ?: return
+        if (attackerCard.specialPower != SpecialPower.ReviveDefeatedCard || attackerCard.isSpecialPowerUsed) return
+
+        val graveyard = if (isP1Turn) state.player1Graveyard else state.player2Graveyard
+        if (indexInGraveyard !in graveyard.indices) return
+
+        val updatedGraveyard = graveyard.toMutableList()
+        val revivedCard = updatedGraveyard.removeAt(indexInGraveyard).resetHp()
+        val updatedAttacker = attackerCard.withSpecialPowerUsed()
+        val attackerName = attackerLabel(state.currentTurn, state.gameMode)
+
+        _uiState.update {
+            if (isP1Turn) {
+                it.copy(
+                    player1CurrentCard = updatedAttacker,
+                    player1Graveyard = updatedGraveyard,
+                    player1Hand = it.player1Hand + revivedCard,
+                    showReviveDialog = false,
+                    gameMessage = "💀 ${attackerCard.name} brought back ${revivedCard.name} to $attackerName's hand! Choose an attack!"
+                )
+            } else {
+                it.copy(
+                    player2CurrentCard = updatedAttacker,
+                    player2Graveyard = updatedGraveyard,
+                    player2Hand = it.player2Hand + revivedCard,
+                    showReviveDialog = false,
+                    gameMessage = "💀 ${attackerCard.name} brought back ${revivedCard.name} to $attackerName's hand! Choose an attack!"
+                )
+            }
+        }
     }
 
     fun rollMultiHit(attack: Card.Attack) {
@@ -432,6 +583,7 @@ class GameViewModel : ViewModel() {
                 damageDisplayPlayer = defenderPlayer,
                 reflectedDamageValue = outcome.reflectedDamage,
                 showDamageDisplay = true,
+                showReviveDialog = false,
                 isRollingMultiHit = false,
                 spinTargetHits = null,
                 rolledMultiHitCount = null,
@@ -476,14 +628,60 @@ class GameViewModel : ViewModel() {
             snapshot.gameMode == GameMode.PLAYER_VS_AI && snapshot.gameState == GameState.PLAYER2_TURN -> {
                 activeTurnJob = viewModelScope.launch {
                     delay(1200L)
-                    val current = _uiState.value
-                    val aiCard = current.player2CurrentCard ?: return@launch
+                    var current = _uiState.value
+                    var aiCard = current.player2CurrentCard ?: return@launch
                     val playerCard = current.player1CurrentCard ?: return@launch
+
+                    if (aiCard.specialPower == SpecialPower.ReviveDefeatedCard &&
+                        !aiCard.isSpecialPowerUsed &&
+                        current.player2Graveyard.isNotEmpty()
+                    ) {
+                        val reviveIdx = CombatEngine.selectAiReviveIndex(
+                            graveyard = current.player2Graveyard,
+                            difficulty = current.aiDifficulty
+                        )
+                        if (reviveIdx in current.player2Graveyard.indices) {
+                            val updatedGraveyard = current.player2Graveyard.toMutableList()
+                            val revived = updatedGraveyard.removeAt(reviveIdx).resetHp()
+                            aiCard = aiCard.withSpecialPowerUsed()
+                            _uiState.update {
+                                it.copy(
+                                    player2CurrentCard = aiCard,
+                                    player2Graveyard = updatedGraveyard,
+                                    player2Hand = it.player2Hand + revived,
+                                    gameMessage = "💀 AI's ${aiCard.name} brought back ${revived.name} from the Underworld!"
+                                )
+                            }
+                            delay(1000L)
+                            current = _uiState.value
+                        }
+                    }
+
                     val chosenAttack = CombatEngine.selectAiAttack(
                         aiCard = aiCard,
                         playerCard = playerCard,
                         difficulty = current.aiDifficulty
                     )
+
+                    if (current.frozenPlayer == null &&
+                        CombatEngine.shouldAiActivateFreeze(
+                            aiCard = aiCard,
+                            playerCard = playerCard,
+                            chosenAttack = chosenAttack,
+                            difficulty = current.aiDifficulty
+                        )
+                    ) {
+                        aiCard = aiCard.withSpecialPowerUsed()
+                        _uiState.update {
+                            it.copy(
+                                player2CurrentCard = aiCard,
+                                frozenPlayer = Player.PLAYER1,
+                                gameMessage = "❄️ AI's ${aiCard.name} froze ${playerCard.name} for 1 round!"
+                            )
+                        }
+                        delay(1000L)
+                    }
+
                     if (chosenAttack.effect is AttackEffect.RandomMultiHit) {
                         runMultiHitRollSequence(
                             attackerName = aiCard.name,
@@ -509,30 +707,47 @@ class GameViewModel : ViewModel() {
         val p1Defeated = p1Card?.isDefeated == true
         val p2Defeated = p2Card?.isDefeated == true
 
+        val nextP1Graveyard = if (p1Card != null && p1Card.isDefeated) {
+            state.player1Graveyard + p1Card.resetHp()
+        } else {
+            state.player1Graveyard
+        }
+        val nextP2Graveyard = if (p2Card != null && p2Card.isDefeated) {
+            state.player2Graveyard + p2Card.resetHp()
+        } else {
+            state.player2Graveyard
+        }
+
         if (p1Defeated && p2Defeated) {
+            val baseState = state.copy(
+                player1Graveyard = nextP1Graveyard,
+                player2Graveyard = nextP2Graveyard,
+                frozenPlayer = null,
+                inspectedPlayer = null
+            )
             val next = when {
-                state.player1Hand.isEmpty() && state.player2Hand.isEmpty() -> state.copy(
+                state.player1Hand.isEmpty() && state.player2Hand.isEmpty() -> baseState.copy(
                     player1CurrentCard = null,
                     player2CurrentCard = null,
                     winnerName = "No one",
                     gameMessage = "$message\nDouble KO! It's a draw.",
                     gameState = GameState.GAME_OVER
                 )
-                state.player1Hand.isEmpty() -> state.copy(
+                state.player1Hand.isEmpty() -> baseState.copy(
                     player1CurrentCard = null,
                     player2CurrentCard = null,
                     winnerName = p2Label,
                     gameMessage = "$message\n$p2Label Wins! Player 1 has no cards left.",
                     gameState = GameState.GAME_OVER
                 )
-                state.player2Hand.isEmpty() -> state.copy(
+                state.player2Hand.isEmpty() -> baseState.copy(
                     player1CurrentCard = null,
                     player2CurrentCard = null,
                     winnerName = "Player 1",
                     gameMessage = "$message\nPlayer 1 Wins! $p2Label has no cards left.",
                     gameState = GameState.GAME_OVER
                 )
-                else -> state.copy(
+                else -> baseState.copy(
                     player1CurrentCard = null,
                     player2CurrentCard = null,
                     currentTurn = Player.PLAYER1,
@@ -547,15 +762,22 @@ class GameViewModel : ViewModel() {
         }
 
         if (p1Defeated) {
+            val clearedFreeze = if (state.frozenPlayer == Player.PLAYER1) null else state.frozenPlayer
+            val clearedInspect = if (state.inspectedPlayer == Player.PLAYER1) null else state.inspectedPlayer
+            val baseState = state.copy(
+                player1Graveyard = nextP1Graveyard,
+                frozenPlayer = clearedFreeze,
+                inspectedPlayer = clearedInspect
+            )
             val next = if (state.player1Hand.isEmpty()) {
-                state.copy(
+                baseState.copy(
                     player1CurrentCard = null,
                     winnerName = p2Label,
                     gameMessage = "$message\n$p2Label Wins! Player 1 is defeated.",
                     gameState = GameState.GAME_OVER
                 )
             } else {
-                state.copy(
+                baseState.copy(
                     player1CurrentCard = null,
                     currentTurn = Player.PLAYER1,
                     gameState = GameState.PLAYER1_SELECT_CARD,
@@ -569,15 +791,22 @@ class GameViewModel : ViewModel() {
         }
 
         if (p2Defeated) {
+            val clearedFreeze = if (state.frozenPlayer == Player.PLAYER2) null else state.frozenPlayer
+            val clearedInspect = if (state.inspectedPlayer == Player.PLAYER2) null else state.inspectedPlayer
+            val baseState = state.copy(
+                player2Graveyard = nextP2Graveyard,
+                frozenPlayer = clearedFreeze,
+                inspectedPlayer = clearedInspect
+            )
             val next = if (state.player2Hand.isEmpty()) {
-                state.copy(
+                baseState.copy(
                     player2CurrentCard = null,
                     winnerName = "Player 1",
                     gameMessage = "$message\nPlayer 1 Wins! $p2Label is defeated.",
                     gameState = GameState.GAME_OVER
                 )
             } else {
-                state.copy(
+                baseState.copy(
                     player2CurrentCard = null,
                     currentTurn = Player.PLAYER2,
                     gameState = GameState.PLAYER2_SELECT_CARD,
@@ -590,13 +819,39 @@ class GameViewModel : ViewModel() {
             return
         }
 
-        val nextTurn = if (state.currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
-        val nextGameState = if (nextTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
-        val attacker = attackerLabel(nextTurn, state.gameMode)
+        val naturalNextTurn = if (state.currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+        if (state.frozenPlayer == naturalNextTurn) {
+            val frozenCardName = if (naturalNextTurn == Player.PLAYER1) {
+                p1Card?.name ?: "Player 1's card"
+            } else {
+                p2Card?.name ?: "$p2Label's card"
+            }
+            val continuingTurn = state.currentTurn
+            val continuingGameState = if (continuingTurn == Player.PLAYER1) {
+                GameState.PLAYER1_TURN
+            } else {
+                GameState.PLAYER2_TURN
+            }
+            val attacker = attackerLabel(continuingTurn, state.gameMode)
+
+            _uiState.value = clearDamageIndicators(
+                state.copy(
+                    currentTurn = continuingTurn,
+                    gameState = continuingGameState,
+                    frozenPlayer = null,
+                    gameMessage = "$message\n❄️ $frozenCardName is frozen for 1 round! $attacker's Turn again!"
+                )
+            )
+            scheduleStateDrivenActions()
+            return
+        }
+
+        val nextGameState = if (naturalNextTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
+        val attacker = attackerLabel(naturalNextTurn, state.gameMode)
 
         _uiState.value = clearDamageIndicators(
             state.copy(
-                currentTurn = nextTurn,
+                currentTurn = naturalNextTurn,
                 gameState = nextGameState,
                 gameMessage = "$attacker's Turn."
             )

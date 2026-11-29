@@ -126,6 +126,7 @@ class Deck(private val random: Random = Random.Default) {
                 name = "Hades",
                 maxHp = 90,
                 drawableResId = R.drawable.card_hades,
+                specialPower = SpecialPower.ReviveDefeatedCard,
                 attacks = listOf(
                     Card.Attack("Dead Army", 20),
                     Card.Attack("Curse", 10)
@@ -135,6 +136,7 @@ class Deck(private val random: Random = Random.Default) {
                 name = "Hephaestus",
                 maxHp = 75,
                 drawableResId = R.drawable.card_hephaestus,
+                specialPower = SpecialPower.FreezeOpponent,
                 attacks = listOf(
                     Card.Attack("Trap", 60),
                     Card.Attack("Flamethrower", 40)

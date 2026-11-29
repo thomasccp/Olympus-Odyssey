@@ -41,6 +41,22 @@ sealed interface PassiveAbility {
 }
 
 @Immutable
+sealed interface SpecialPower {
+    val badgeText: String
+    val usedBadgeText: String
+
+    data object ReviveDefeatedCard : SpecialPower {
+        override val badgeText: String = "Power: Revive 1 Card"
+        override val usedBadgeText: String = "Power: Revive (Used)"
+    }
+
+    data object FreezeOpponent : SpecialPower {
+        override val badgeText: String = "Power: Freeze 1 Round"
+        override val usedBadgeText: String = "Power: Freeze (Used)"
+    }
+}
+
+@Immutable
 sealed interface AttackEffect {
     data object Normal : AttackEffect
     data class RandomMultiHit(val minHits: Int, val maxHits: Int) : AttackEffect
@@ -54,7 +70,9 @@ data class Card(
     val hp: Int = maxHp,
     @DrawableRes val drawableResId: Int,
     val attacks: List<Attack>,
-    val passiveAbility: PassiveAbility? = null
+    val passiveAbility: PassiveAbility? = null,
+    val specialPower: SpecialPower? = null,
+    val isSpecialPowerUsed: Boolean = false
 ) {
     @Immutable
     data class Attack(
@@ -88,6 +106,8 @@ data class Card(
 
     fun withDamage(damageAmount: Int): Card =
         copy(hp = (hp - damageAmount.coerceAtLeast(0)).coerceAtLeast(0))
+
+    fun withSpecialPowerUsed(): Card = copy(isSpecialPowerUsed = true)
 
     fun resetHp(): Card = copy(hp = maxHp)
 }

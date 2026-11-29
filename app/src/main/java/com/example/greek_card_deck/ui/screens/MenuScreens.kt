@@ -8,8 +8,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,12 +46,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.greek_card_deck.R
 import com.example.greek_card_deck.model.AiDifficulty
+import com.example.greek_card_deck.model.Card
+import com.example.greek_card_deck.ui.components.CardImage
 
 @Composable
 fun MainMenuScreen(
     onPlayVsHuman: () -> Unit,
     onPlayVsAi: () -> Unit,
     onShowHelp: () -> Unit,
+    onShowSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -58,7 +68,7 @@ fun MainMenuScreen(
         )
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(bottom = 48.dp)
+            modifier = Modifier.padding(bottom = 36.dp)
         ) {
             Button(
                 onClick = onPlayVsHuman,
@@ -85,6 +95,17 @@ fun MainMenuScreen(
                 Text("How to Play")
             }
             Spacer(modifier = Modifier.height(12.dp))
+            Button(
+                onClick = onShowSettings,
+                modifier = Modifier.fillMaxWidth(0.7f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFE0E0E0),
+                    contentColor = Color(0xFF212121)
+                )
+            ) {
+                Text("Settings")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             TextButton(
                 onClick = {
                     val intent = Intent(Intent.ACTION_SENDTO).apply {
@@ -284,7 +305,7 @@ fun HelpDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    "2. Battle: Players take turns choosing attacks to reduce the opponent's HP to 0.",
+                    "2. Battle & Inspect: Players take turns attacking to reduce the opponent's HP to 0. Tap any active card on the table to enlarge and inspect it.",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -292,6 +313,8 @@ fun HelpDialog(
                     "3. Special Powers:\n" +
                         "• Alexiores: Armor reduces all incoming attack damage by 20.\n" +
                         "• Anicetus: Reflects damage taken back to the attacker.\n" +
+                        "• Hades: Once per card, bring one fallen card from your graveyard back into your hand.\n" +
+                        "• Hephaestus: Once per card, freeze the opponent's card so it skips 1 round.\n" +
                         "• Koalemos: Spin the 1–10× Wheel of Fate before striking (10–100 damage).",
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -305,6 +328,108 @@ fun HelpDialog(
         confirmButton = {
             Button(onClick = onDismiss) {
                 Text("Got it!")
+            }
+        }
+    )
+}
+
+@Composable
+fun SettingsDialog(
+    isVibrationEnabled: Boolean,
+    onVibrationChanged: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Settings") },
+        text = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = "Vibrations",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Haptic feedback on attacks, damage, and wheel spins",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = isVibrationEnabled,
+                    onCheckedChange = onVibrationChanged
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) {
+                Text("Done")
+            }
+        }
+    )
+}
+
+@Composable
+fun GraveyardReviveDialog(
+    graveyard: List<Card>,
+    onSelectCard: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("💀 Underworld Revival") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Tap a fallen hero to bring back into your hand at full HP:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(bottom = 12.dp)
+                )
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(175.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    itemsIndexed(
+                        items = graveyard,
+                        key = { _, card -> card.instanceId }
+                    ) { index, card ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clickable { onSelectCard(index) }
+                                .padding(2.dp)
+                        ) {
+                            CardImage(
+                                card = card,
+                                modifier = Modifier
+                                    .size(96.dp, 144.dp)
+                                    .border(
+                                        BorderStroke(1.5.dp, Color(0xFFAB47BC)),
+                                        RoundedCornerShape(8.dp)
+                                    )
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = card.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
             }
         }
     )
