@@ -1,0 +1,529 @@
+package com.example.greek_card_deck.ui
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.greek_card_deck.model.AiDifficulty
+import com.example.greek_card_deck.model.AttackEffect
+import com.example.greek_card_deck.model.Card
+import com.example.greek_card_deck.model.Deck
+import com.example.greek_card_deck.model.GameMode
+import com.example.greek_card_deck.model.GameState
+import com.example.greek_card_deck.model.PassiveAbility
+import com.example.greek_card_deck.model.Player
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.random.Random
+
+@Immutable
+data class GameUiState(
+    val player1Hand: List<Card> = emptyList(),
+    val player2Hand: List<Card> = emptyList(),
+    val player1CurrentCard: Card? = null,
+    val player2CurrentCard: Card? = null,
+    val currentTurn: Player = Player.PLAYER1,
+    val gameState: GameState = GameState.PRE_GAME,
+    val gameMessage: String = "Select Game Mode",
+    val gameMode: GameMode? = null,
+    val aiDifficulty: AiDifficulty = AiDifficulty.NORMAL,
+    val damageDisplayValue: Int? = null,
+    val damageDisplayPlayer: Player? = null,
+    val reflectedDamageValue: Int? = null,
+    val showDamageDisplay: Boolean = false,
+    val showHelpDialog: Boolean = false,
+    val showExitConfirmDialog: Boolean = false,
+    val isHandRevealedInPvp: Boolean = false,
+    val winnerName: String = ""
+) {
+    val isMatchInProgress: Boolean
+        get() = gameState != GameState.PRE_GAME &&
+            gameState != GameState.DIFFICULTY_SELECTION &&
+            gameState != GameState.GAME_OVER
+}
+
+data class AttackOutcome(
+    val updatedAttacker: Card,
+    val updatedDefender: Card,
+    val actualDamage: Int,
+    val reflectedDamage: Int?,
+    val combatMessage: String
+)
+
+object CombatEngine {
+
+    fun resolveAttack(
+        attackerCard: Card,
+        defenderCard: Card,
+        attack: Card.Attack,
+        random: Random = Random.Default
+    ): AttackOutcome {
+        var actualDamage = when (val effect = attack.effect) {
+            AttackEffect.Normal -> attack.damage
+            is AttackEffect.RandomMultiHit -> {
+                val hits = random.nextInt(effect.minHits, effect.maxHits + 1)
+                hits * attack.damage
+            }
+        }
+
+        val prefixBuilder = StringBuilder()
+        if (attack.effect is AttackEffect.RandomMultiHit) {
+            val hits = actualDamage / attack.damage
+            prefixBuilder.append("${attackerCard.name} unleashes $hits random punches! ")
+        }
+
+        when (val passive = defenderCard.passiveAbility) {
+            is PassiveAbility.DamageReduction -> {
+                actualDamage = (actualDamage - passive.amount).coerceAtLeast(0)
+                prefixBuilder.append("${defenderCard.name} reduces damage by ${passive.amount}! ")
+            }
+            else -> Unit
+        }
+
+        val updatedDefender = defenderCard.withDamage(actualDamage)
+        var updatedAttacker = attackerCard
+        var reflectedDamage: Int? = null
+
+        if (defenderCard.passiveAbility == PassiveAbility.ReflectDamage) {
+            updatedAttacker = attackerCard.withDamage(actualDamage)
+            reflectedDamage = actualDamage
+            prefixBuilder.append("${defenderCard.name} reflects the damage! ")
+        }
+
+        val message = buildString {
+            append(prefixBuilder)
+            append("${attackerCard.name} used ${attack.name}! ${defenderCard.name} HP: ${updatedDefender.hp}")
+            if (reflectedDamage != null) {
+                append(", ${attackerCard.name} HP: ${updatedAttacker.hp}")
+            }
+        }
+
+        return AttackOutcome(
+            updatedAttacker = updatedAttacker,
+            updatedDefender = updatedDefender,
+            actualDamage = actualDamage,
+            reflectedDamage = reflectedDamage,
+            combatMessage = message
+        )
+    }
+
+    fun selectAiCardIndex(
+        hand: List<Card>,
+        opponentCard: Card?,
+        difficulty: AiDifficulty,
+        random: Random = Random.Default
+    ): Int {
+        if (hand.isEmpty()) return -1
+        return when (difficulty) {
+            AiDifficulty.EASY -> random.nextInt(hand.size)
+            AiDifficulty.NORMAL -> {
+                val ranked = hand.indices.sortedByDescending { idx ->
+                    val card = hand[idx]
+                    card.hp + card.attacks.maxOf { it.damage }
+                }
+                val topPoolSize = (ranked.size / 2).coerceAtLeast(1)
+                ranked[random.nextInt(topPoolSize)]
+            }
+            AiDifficulty.HARD -> {
+                if (opponentCard?.passiveAbility == PassiveAbility.ReflectDamage) {
+                    val safeCounterIndex = hand.indices
+                        .filter { idx ->
+                            val c = hand[idx]
+                            c.passiveAbility != PassiveAbility.ReflectDamage && c.hp > opponentCard.hp
+                        }
+                        .minByOrNull { idx -> hand[idx].attacks.minOf { it.damage } }
+                    safeCounterIndex ?: hand.indices.maxBy { hand[it].hp }
+                } else {
+                    hand.indices.maxBy { idx ->
+                        val card = hand[idx]
+                        card.hp + card.attacks.maxOf { it.damage }
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectAiAttack(
+        aiCard: Card,
+        playerCard: Card,
+        difficulty: AiDifficulty,
+        random: Random = Random.Default
+    ): Card.Attack = when (difficulty) {
+        AiDifficulty.EASY -> aiCard.attacks.random(random)
+        AiDifficulty.NORMAL -> aiCard.attacks.maxBy { expectedDamage(it) }
+        AiDifficulty.HARD -> {
+            if (playerCard.passiveAbility == PassiveAbility.ReflectDamage) {
+                val lethalMinimal = aiCard.attacks
+                    .filter { it.damage >= playerCard.hp }
+                    .minByOrNull { it.damage }
+                lethalMinimal ?: aiCard.attacks.minBy { it.damage }
+            } else {
+                aiCard.attacks.maxBy { expectedDamage(it) }
+            }
+        }
+    }
+
+    private fun expectedDamage(attack: Card.Attack): Int = when (val effect = attack.effect) {
+        AttackEffect.Normal -> attack.damage
+        is AttackEffect.RandomMultiHit -> attack.damage * ((effect.minHits + effect.maxHits) / 2)
+    }
+}
+
+class GameViewModel : ViewModel() {
+    private val deck = Deck()
+    private val _uiState = MutableStateFlow(GameUiState())
+    val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
+
+    private var activeTurnJob: Job? = null
+    private var damageHideJob: Job? = null
+
+    fun setShowHelpDialog(show: Boolean) {
+        _uiState.update { it.copy(showHelpDialog = show) }
+    }
+
+    fun setShowExitConfirmDialog(show: Boolean) {
+        _uiState.update { it.copy(showExitConfirmDialog = show) }
+    }
+
+    fun revealPvpHand() {
+        _uiState.update { it.copy(isHandRevealedInPvp = true) }
+    }
+
+    fun openDifficultySelection() {
+        _uiState.update {
+            it.copy(
+                gameState = GameState.DIFFICULTY_SELECTION,
+                gameMessage = "Select AI Difficulty"
+            )
+        }
+    }
+
+    fun startPvpGame() {
+        startNewMatch(mode = GameMode.PLAYER_VS_PLAYER, difficulty = _uiState.value.aiDifficulty)
+    }
+
+    fun startAiGame(difficulty: AiDifficulty) {
+        startNewMatch(mode = GameMode.PLAYER_VS_AI, difficulty = difficulty)
+    }
+
+    fun resetToMainMenu() {
+        activeTurnJob?.cancel()
+        damageHideJob?.cancel()
+        _uiState.value = GameUiState()
+    }
+
+    private fun startNewMatch(mode: GameMode, difficulty: AiDifficulty) {
+        activeTurnJob?.cancel()
+        damageHideJob?.cancel()
+
+        deck.resetAndShuffle()
+        val p1Hand = mutableListOf<Card>()
+        val p2Hand = mutableListOf<Card>()
+        repeat(Deck.HAND_SIZE) {
+            deck.dealCard()?.let { p1Hand.add(it.resetHp()) }
+            deck.dealCard()?.let { p2Hand.add(it.resetHp()) }
+        }
+
+        if (p1Hand.isEmpty() || p2Hand.isEmpty()) {
+            _uiState.value = GameUiState(
+                gameMode = mode,
+                aiDifficulty = difficulty,
+                gameState = GameState.GAME_OVER,
+                gameMessage = "Error: Not enough cards to start."
+            )
+            return
+        }
+
+        _uiState.value = GameUiState(
+            player1Hand = p1Hand,
+            player2Hand = p2Hand,
+            currentTurn = Player.PLAYER1,
+            gameState = GameState.PLAYER1_SELECT_CARD,
+            gameMessage = "Player 1, select your card.",
+            gameMode = mode,
+            aiDifficulty = difficulty,
+            isHandRevealedInPvp = false
+        )
+    }
+
+    fun selectCardFromHand(player: Player, cardIndexInHand: Int) {
+        val state = _uiState.value
+        val validSelectionState =
+            (player == Player.PLAYER1 && state.gameState == GameState.PLAYER1_SELECT_CARD) ||
+                (player == Player.PLAYER2 && state.gameState == GameState.PLAYER2_SELECT_CARD)
+        if (!validSelectionState) return
+
+        if (player == Player.PLAYER1) {
+            if (cardIndexInHand !in state.player1Hand.indices) return
+            val updatedHand = state.player1Hand.toMutableList()
+            val chosenCard = updatedHand.removeAt(cardIndexInHand).resetHp()
+
+            val nextState: GameState
+            val nextMessage: String
+            if (state.player2CurrentCard == null && state.player2Hand.isNotEmpty()) {
+                nextState = GameState.PLAYER2_SELECT_CARD
+                nextMessage = if (state.gameMode == GameMode.PLAYER_VS_AI) {
+                    "Player 2 (AI) is choosing..."
+                } else {
+                    "Player 2, select card."
+                }
+            } else {
+                nextState = if (state.currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
+                val attacker = attackerLabel(state.currentTurn, state.gameMode)
+                nextMessage = "$attacker's Turn: ${chosenCard.name} vs ${state.player2CurrentCard?.name}"
+            }
+
+            _uiState.update {
+                it.copy(
+                    player1Hand = updatedHand,
+                    player1CurrentCard = chosenCard,
+                    gameState = nextState,
+                    gameMessage = nextMessage,
+                    showDamageDisplay = false,
+                    damageDisplayValue = null,
+                    damageDisplayPlayer = null,
+                    reflectedDamageValue = null,
+                    isHandRevealedInPvp = false
+                )
+            }
+        } else {
+            if (cardIndexInHand !in state.player2Hand.indices) return
+            val updatedHand = state.player2Hand.toMutableList()
+            val chosenCard = updatedHand.removeAt(cardIndexInHand).resetHp()
+
+            val nextState: GameState
+            val nextMessage: String
+            if (state.player1CurrentCard != null) {
+                nextState = if (state.currentTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
+                val attacker = attackerLabel(state.currentTurn, state.gameMode)
+                nextMessage = "$attacker's Turn: ${state.player1CurrentCard.name} vs ${chosenCard.name}"
+            } else {
+                nextState = GameState.PLAYER1_SELECT_CARD
+                nextMessage = "Player 1, select your card."
+            }
+
+            _uiState.update {
+                it.copy(
+                    player2Hand = updatedHand,
+                    player2CurrentCard = chosenCard,
+                    gameState = nextState,
+                    gameMessage = nextMessage,
+                    showDamageDisplay = false,
+                    damageDisplayValue = null,
+                    damageDisplayPlayer = null,
+                    reflectedDamageValue = null,
+                    isHandRevealedInPvp = false
+                )
+            }
+        }
+
+        scheduleStateDrivenActions()
+    }
+
+    fun performAttack(attack: Card.Attack) {
+        val state = _uiState.value
+        if (state.gameState == GameState.ROUND_PROCESSING) return
+
+        val isP1Turn = state.currentTurn == Player.PLAYER1 && state.gameState == GameState.PLAYER1_TURN
+        val isP2Turn = state.currentTurn == Player.PLAYER2 && state.gameState == GameState.PLAYER2_TURN
+        if (!isP1Turn && !isP2Turn) return
+
+        val p1Card = state.player1CurrentCard ?: return
+        val p2Card = state.player2CurrentCard ?: return
+
+        val attackerCard = if (isP1Turn) p1Card else p2Card
+        val defenderCard = if (isP1Turn) p2Card else p1Card
+        val defenderPlayer = if (isP1Turn) Player.PLAYER2 else Player.PLAYER1
+
+        val outcome = CombatEngine.resolveAttack(
+            attackerCard = attackerCard,
+            defenderCard = defenderCard,
+            attack = attack
+        )
+
+        _uiState.update {
+            it.copy(
+                player1CurrentCard = if (isP1Turn) outcome.updatedAttacker else outcome.updatedDefender,
+                player2CurrentCard = if (isP1Turn) outcome.updatedDefender else outcome.updatedAttacker,
+                gameState = GameState.ROUND_PROCESSING,
+                damageDisplayValue = outcome.actualDamage,
+                damageDisplayPlayer = defenderPlayer,
+                reflectedDamageValue = outcome.reflectedDamage,
+                showDamageDisplay = true,
+                gameMessage = outcome.combatMessage
+            )
+        }
+
+        damageHideJob?.cancel()
+        damageHideJob = viewModelScope.launch {
+            delay(1200L)
+            _uiState.update { it.copy(showDamageDisplay = false) }
+        }
+
+        scheduleStateDrivenActions()
+    }
+
+    private fun scheduleStateDrivenActions() {
+        activeTurnJob?.cancel()
+        val snapshot = _uiState.value
+
+        when {
+            snapshot.gameState == GameState.ROUND_PROCESSING -> {
+                activeTurnJob = viewModelScope.launch {
+                    delay(1500L)
+                    processRoundEnd()
+                }
+            }
+            snapshot.gameMode == GameMode.PLAYER_VS_AI && snapshot.gameState == GameState.PLAYER2_SELECT_CARD -> {
+                activeTurnJob = viewModelScope.launch {
+                    delay(1500L)
+                    val current = _uiState.value
+                    val index = CombatEngine.selectAiCardIndex(
+                        hand = current.player2Hand,
+                        opponentCard = current.player1CurrentCard,
+                        difficulty = current.aiDifficulty
+                    )
+                    if (index >= 0) {
+                        selectCardFromHand(Player.PLAYER2, index)
+                    }
+                }
+            }
+            snapshot.gameMode == GameMode.PLAYER_VS_AI && snapshot.gameState == GameState.PLAYER2_TURN -> {
+                activeTurnJob = viewModelScope.launch {
+                    delay(1500L)
+                    val current = _uiState.value
+                    val aiCard = current.player2CurrentCard ?: return@launch
+                    val playerCard = current.player1CurrentCard ?: return@launch
+                    val chosenAttack = CombatEngine.selectAiAttack(
+                        aiCard = aiCard,
+                        playerCard = playerCard,
+                        difficulty = current.aiDifficulty
+                    )
+                    performAttack(chosenAttack)
+                }
+            }
+        }
+    }
+
+    private fun processRoundEnd() {
+        val state = _uiState.value
+        val p1Card = state.player1CurrentCard
+        val p2Card = state.player2CurrentCard
+        val message = state.gameMessage
+        val p2Label = if (state.gameMode == GameMode.PLAYER_VS_AI) "AI" else "Player 2"
+
+        val p1Defeated = p1Card?.isDefeated == true
+        val p2Defeated = p2Card?.isDefeated == true
+
+        if (p1Defeated && p2Defeated) {
+            val next = when {
+                state.player1Hand.isEmpty() && state.player2Hand.isEmpty() -> state.copy(
+                    player1CurrentCard = null,
+                    player2CurrentCard = null,
+                    winnerName = "No one",
+                    gameMessage = "$message\nDouble KO! It's a draw.",
+                    gameState = GameState.GAME_OVER
+                )
+                state.player1Hand.isEmpty() -> state.copy(
+                    player1CurrentCard = null,
+                    player2CurrentCard = null,
+                    winnerName = p2Label,
+                    gameMessage = "$message\n$p2Label Wins! Player 1 has no cards left.",
+                    gameState = GameState.GAME_OVER
+                )
+                state.player2Hand.isEmpty() -> state.copy(
+                    player1CurrentCard = null,
+                    player2CurrentCard = null,
+                    winnerName = "Player 1",
+                    gameMessage = "$message\nPlayer 1 Wins! $p2Label has no cards left.",
+                    gameState = GameState.GAME_OVER
+                )
+                else -> state.copy(
+                    player1CurrentCard = null,
+                    player2CurrentCard = null,
+                    currentTurn = Player.PLAYER1,
+                    gameState = GameState.PLAYER1_SELECT_CARD,
+                    gameMessage = "$message\nDouble KO! Player 1, select a new card.",
+                    isHandRevealedInPvp = false
+                )
+            }
+            _uiState.value = clearDamageIndicators(next)
+            scheduleStateDrivenActions()
+            return
+        }
+
+        if (p1Defeated) {
+            val next = if (state.player1Hand.isEmpty()) {
+                state.copy(
+                    player1CurrentCard = null,
+                    winnerName = p2Label,
+                    gameMessage = "$message\n$p2Label Wins! Player 1 is defeated.",
+                    gameState = GameState.GAME_OVER
+                )
+            } else {
+                state.copy(
+                    player1CurrentCard = null,
+                    currentTurn = Player.PLAYER1,
+                    gameState = GameState.PLAYER1_SELECT_CARD,
+                    gameMessage = "$message\nPlayer 1's card defeated! Select a new one.",
+                    isHandRevealedInPvp = false
+                )
+            }
+            _uiState.value = clearDamageIndicators(next)
+            scheduleStateDrivenActions()
+            return
+        }
+
+        if (p2Defeated) {
+            val next = if (state.player2Hand.isEmpty()) {
+                state.copy(
+                    player2CurrentCard = null,
+                    winnerName = "Player 1",
+                    gameMessage = "$message\nPlayer 1 Wins! $p2Label is defeated.",
+                    gameState = GameState.GAME_OVER
+                )
+            } else {
+                state.copy(
+                    player2CurrentCard = null,
+                    currentTurn = Player.PLAYER2,
+                    gameState = GameState.PLAYER2_SELECT_CARD,
+                    gameMessage = "$message\n$p2Label's card defeated! Choosing next...",
+                    isHandRevealedInPvp = false
+                )
+            }
+            _uiState.value = clearDamageIndicators(next)
+            scheduleStateDrivenActions()
+            return
+        }
+
+        val nextTurn = if (state.currentTurn == Player.PLAYER1) Player.PLAYER2 else Player.PLAYER1
+        val nextGameState = if (nextTurn == Player.PLAYER1) GameState.PLAYER1_TURN else GameState.PLAYER2_TURN
+        val attacker = attackerLabel(nextTurn, state.gameMode)
+
+        _uiState.value = clearDamageIndicators(
+            state.copy(
+                currentTurn = nextTurn,
+                gameState = nextGameState,
+                gameMessage = "$attacker's Turn."
+            )
+        )
+        scheduleStateDrivenActions()
+    }
+
+    private fun clearDamageIndicators(state: GameUiState): GameUiState = state.copy(
+        showDamageDisplay = false,
+        damageDisplayValue = null,
+        damageDisplayPlayer = null,
+        reflectedDamageValue = null
+    )
+
+    private fun attackerLabel(turn: Player, mode: GameMode?): String = when {
+        turn == Player.PLAYER1 -> "Player 1"
+        mode == GameMode.PLAYER_VS_AI -> "AI"
+        else -> "Player 2"
+    }
+}

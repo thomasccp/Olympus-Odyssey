@@ -1,0 +1,85 @@
+package com.example.greek_card_deck.model
+
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
+
+enum class Player { PLAYER1, PLAYER2 }
+
+enum class GameState {
+    PRE_GAME,
+    DIFFICULTY_SELECTION,
+    PLAYER1_SELECT_CARD,
+    PLAYER2_SELECT_CARD,
+    PLAYER1_TURN,
+    PLAYER2_TURN,
+    ROUND_PROCESSING,
+    GAME_OVER
+}
+
+enum class GameMode {
+    PLAYER_VS_PLAYER,
+    PLAYER_VS_AI
+}
+
+enum class AiDifficulty {
+    EASY,
+    NORMAL,
+    HARD
+}
+
+@Immutable
+sealed interface PassiveAbility {
+    val badgeText: String
+
+    data class DamageReduction(val amount: Int) : PassiveAbility {
+        override val badgeText: String = "Armor: -$amount DMG"
+    }
+
+    data object ReflectDamage : PassiveAbility {
+        override val badgeText: String = "Reflects DMG"
+    }
+}
+
+@Immutable
+sealed interface AttackEffect {
+    data object Normal : AttackEffect
+    data class RandomMultiHit(val minHits: Int, val maxHits: Int) : AttackEffect
+}
+
+@Immutable
+data class Card(
+    val instanceId: Int = 0,
+    val name: String,
+    val maxHp: Int,
+    val hp: Int = maxHp,
+    @DrawableRes val drawableResId: Int,
+    val attacks: List<Attack>,
+    val passiveAbility: PassiveAbility? = null
+) {
+    @Immutable
+    data class Attack(
+        val name: String,
+        val damage: Int,
+        val effect: AttackEffect = AttackEffect.Normal
+    ) {
+        val buttonLabel: String
+            get() = when (effect) {
+                AttackEffect.Normal -> "$name ($damage)"
+                is AttackEffect.RandomMultiHit -> "$name (${damage}x${effect.minHits}-${effect.maxHits})"
+            }
+
+        override fun toString(): String = "$name ($damage damage)"
+    }
+
+    init {
+        require(attacks.size in 1..4) { "A card must have between 1 and 4 attacks." }
+    }
+
+    val isDefeated: Boolean
+        get() = hp <= 0
+
+    fun withDamage(damageAmount: Int): Card =
+        copy(hp = (hp - damageAmount.coerceAtLeast(0)).coerceAtLeast(0))
+
+    fun resetHp(): Card = copy(hp = maxHp)
+}
