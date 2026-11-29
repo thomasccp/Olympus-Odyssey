@@ -1,10 +1,16 @@
 package com.example.greek_card_deck.ui.components
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.EaseOutBack
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -13,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,8 +40,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -50,21 +59,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.greek_card_deck.model.AttackEffect
 import com.example.greek_card_deck.model.Card
 import com.example.greek_card_deck.model.GameMode
 import com.example.greek_card_deck.model.GameState
 import com.example.greek_card_deck.model.Player
+import com.example.greek_card_deck.ui.GameViewModel
 import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun CardImage(card: Card, modifier: Modifier = Modifier) {
@@ -136,6 +157,301 @@ fun DamageBurst(
     }
 }
 
+private val WheelDecelerateEasing = CubicBezierEasing(0.12f, 0.82f, 0.18f, 1f)
+
+@Composable
+fun MultiHitSpinWheel(
+    minHits: Int,
+    maxHits: Int,
+    baseDamage: Int,
+    isSpinning: Boolean,
+    spinTargetHits: Int?,
+    rolledHits: Int?,
+    enableHaptics: Boolean,
+    onSpinClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val values = remember(minHits, maxHits) { (minHits..maxHits).toList() }
+    val sliceCount = values.size.coerceAtLeast(1)
+    val sweepDeg = 360f / sliceCount
+
+    val wheelAngle = remember { Animatable(0f) }
+
+    LaunchedEffect(isSpinning, spinTargetHits, rolledHits) {
+        when {
+            isSpinning && spinTargetHits != null -> {
+                val targetIndex = (spinTargetHits - minHits).coerceIn(0, sliceCount - 1)
+                val landingMod = ((360f - (targetIndex * sweepDeg) % 360f) % 360f)
+                wheelAngle.snapTo(0f)
+                wheelAngle.animateTo(
+                    targetValue = 360f * 5f + landingMod,
+                    animationSpec = tween(
+                        durationMillis = GameViewModel.WHEEL_SPIN_DURATION_MS.toInt(),
+                        easing = WheelDecelerateEasing
+                    )
+                )
+            }
+            !isSpinning && rolledHits != null -> {
+                val targetIndex = (rolledHits - minHits).coerceIn(0, sliceCount - 1)
+                val landingMod = ((360f - (targetIndex * sweepDeg) % 360f) % 360f)
+                wheelAngle.snapTo(landingMod)
+            }
+            !isSpinning && rolledHits == null -> {
+                wheelAngle.snapTo(0f)
+            }
+        }
+    }
+
+    val currentAngle = wheelAngle.value
+    val pointerRelDeg = ((360f - (currentAngle % 360f)) % 360f)
+    val activeSliceIndex = (((pointerRelDeg + sweepDeg / 2f) % 360f) / sweepDeg)
+        .toInt()
+        .coerceIn(0, sliceCount - 1)
+    val liveHitsAtPointer = values[activeSliceIndex]
+
+    LaunchedEffect(activeSliceIndex, isSpinning) {
+        if (isSpinning && enableHaptics) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    LaunchedEffect(rolledHits) {
+        if (rolledHits != null && enableHaptics) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+
+    val lockedPopScale = remember { Animatable(1f) }
+    LaunchedEffect(rolledHits) {
+        if (rolledHits != null) {
+            lockedPopScale.snapTo(0.82f)
+            lockedPopScale.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 320, easing = EaseOutBack)
+            )
+        }
+    }
+
+    val canTapToSpin = !isSpinning && rolledHits == null && onSpinClick != null
+    val textPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+    ) {
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier
+                .size(116.dp)
+                .then(
+                    if (canTapToSpin) {
+                        Modifier.clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSpinClick()
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .size(108.dp)
+            ) {
+                val radius = size.minDimension / 2f
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val arcSize = Size(radius * 2f, radius * 2f)
+                val arcTopLeft = Offset(center.x - radius, center.y - radius)
+
+                values.forEachIndexed { index, hitValue ->
+                    val startDeg = -90f + index * sweepDeg - sweepDeg / 2f + currentAngle
+                    val isLandedWinner = !isSpinning && rolledHits == hitValue
+                    val sliceColor = when {
+                        hitValue == maxHits -> Color(0xFFF59E0B)
+                        hitValue >= maxHits - 2 -> Color(0xFFB71C1C)
+                        index % 2 == 0 -> Color(0xFF1E293B)
+                        else -> Color(0xFF7C4716)
+                    }
+
+                    drawArc(
+                        color = sliceColor,
+                        startAngle = startDeg,
+                        sweepAngle = sweepDeg,
+                        useCenter = true,
+                        topLeft = arcTopLeft,
+                        size = arcSize
+                    )
+
+                    if (isLandedWinner) {
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.28f),
+                            startAngle = startDeg,
+                            sweepAngle = sweepDeg,
+                            useCenter = true,
+                            topLeft = arcTopLeft,
+                            size = arcSize
+                        )
+                    }
+
+                    val dividerRad = Math.toRadians(startDeg.toDouble())
+                    val rimPoint = Offset(
+                        x = center.x + radius * cos(dividerRad).toFloat(),
+                        y = center.y + radius * sin(dividerRad).toFloat()
+                    )
+                    drawLine(
+                        color = Color(0xFFFFD54F).copy(alpha = 0.65f),
+                        start = center,
+                        end = rimPoint,
+                        strokeWidth = 1.5.dp.toPx()
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFE082),
+                        radius = 2.2.dp.toPx(),
+                        center = Offset(
+                            x = center.x + (radius - 3.dp.toPx()) * cos(dividerRad).toFloat(),
+                            y = center.y + (radius - 3.dp.toPx()) * sin(dividerRad).toFloat()
+                        )
+                    )
+
+                    val midRad = Math.toRadians((startDeg + sweepDeg / 2f).toDouble())
+                    val labelRadius = radius * 0.68f
+                    val labelX = center.x + labelRadius * cos(midRad).toFloat()
+                    val labelY = center.y + labelRadius * sin(midRad).toFloat()
+
+                    textPaint.textSize = 10.5.sp.toPx()
+                    textPaint.color = if (hitValue == maxHits) {
+                        Color(0xFF261600).toArgb()
+                    } else {
+                        Color(0xFFFFF8E1).toArgb()
+                    }
+
+                    drawIntoCanvas { canvas ->
+                        val textOffset = (textPaint.descent() + textPaint.ascent()) / 2f
+                        canvas.nativeCanvas.drawText(
+                            hitValue.toString(),
+                            labelX,
+                            labelY - textOffset,
+                            textPaint
+                        )
+                    }
+                }
+
+                // Outer golden Olympus rim
+                drawCircle(
+                    color = Color(0xFFFFCA28),
+                    radius = radius,
+                    center = center,
+                    style = Stroke(width = 3.dp.toPx())
+                )
+
+                // Center medallion hub
+                drawCircle(
+                    color = Color(0xFF2B1D0E),
+                    radius = radius * 0.24f,
+                    center = center
+                )
+                drawCircle(
+                    color = Color(0xFFFFD54F),
+                    radius = radius * 0.24f,
+                    center = center,
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
+
+            // Fixed 12-o'clock golden pointer needle
+            Canvas(modifier = Modifier.size(20.dp, 18.dp)) {
+                val pointerPath = Path().apply {
+                    moveTo(size.width / 2f, size.height)
+                    lineTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    close()
+                }
+                drawPath(path = pointerPath, color = Color(0xFFFFD54F))
+                drawPath(
+                    path = pointerPath,
+                    color = Color(0xFF3E2723),
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        when {
+            canTapToSpin -> {
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSpinClick()
+                    },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFFB300),
+                        contentColor = Color(0xFF261600)
+                    ),
+                    elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 4.dp)
+                ) {
+                    Text(
+                        text = "Spin Wheel (${minHits}–${maxHits}×)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            isSpinning -> {
+                Box(
+                    modifier = Modifier
+                        .background(Color(0xFF261C08).copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+                        .border(BorderStroke(1.5.dp, Color(0xFFFFD54F)), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "${liveHitsAtPointer}× • ${liveHitsAtPointer * baseDamage} DMG",
+                        color = Color(0xFFFFE082),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            rolledHits != null -> {
+                val isHighSpin = rolledHits >= maxHits - 2
+                val badgeBg = if (isHighSpin) Color(0xFF4A1010).copy(alpha = 0.92f) else Color(0xFF2E2208).copy(alpha = 0.92f)
+                val badgeBorder = if (isHighSpin) Color(0xFFFF5252) else Color(0xFFFFB300)
+                val badgeText = if (isHighSpin) {
+                    "🔥 ${rolledHits}× • ${rolledHits * baseDamage} DMG"
+                } else {
+                    "⚡ ${rolledHits}× • ${rolledHits * baseDamage} DMG"
+                }
+                Box(
+                    modifier = Modifier
+                        .graphicsLayer(
+                            scaleX = lockedPopScale.value,
+                            scaleY = lockedPopScale.value
+                        )
+                        .background(badgeBg, RoundedCornerShape(12.dp))
+                        .border(BorderStroke(1.5.dp, badgeBorder), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = badgeText,
+                        color = if (isHighSpin) Color(0xFFFF8A80) else Color(0xFFFFE082),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun PlayerArea(
     player: Player,
@@ -148,6 +464,10 @@ fun PlayerArea(
     onRevealHand: () -> Unit,
     onCardSelectedFromHand: (Int) -> Unit,
     onAttackSelected: (Card.Attack) -> Unit,
+    isRollingMultiHit: Boolean = false,
+    spinTargetHits: Int? = null,
+    rolledMultiHitCount: Int? = null,
+    onRollMultiHit: (Card.Attack) -> Unit = {},
     showDamageText: Boolean,
     damageAmount: Int?,
     isTakingDamage: Boolean,
@@ -158,11 +478,13 @@ fun PlayerArea(
     graphiteColor: Color
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val attackAnimationOffsetY = remember { Animatable(0f) }
     val damageShakeOffsetX = remember { Animatable(0f) }
 
     LaunchedEffect(isTakingDamage) {
         if (isTakingDamage && (damageAmount ?: 0) > 0) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             repeat(3) {
                 damageShakeOffsetX.animateTo(10f, tween(40))
                 damageShakeOffsetX.animateTo(-10f, tween(40))
@@ -183,6 +505,7 @@ fun PlayerArea(
         modifier = modifier
             .padding(8.dp)
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
     ) {
         val playerName = when {
             player == Player.PLAYER1 -> "Player 1"
@@ -253,9 +576,13 @@ fun PlayerArea(
                             CardImage(
                                 card = card,
                                 modifier = Modifier
+                                    .animateItem()
                                     .size(85.dp, 125.dp)
                                     .border(BorderStroke(1.dp, glassBorder), RoundedCornerShape(8.dp))
-                                    .clickable { onCardSelectedFromHand(index) }
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onCardSelectedFromHand(index)
+                                    }
                                     .padding(2.dp)
                             )
                         }
@@ -310,14 +637,24 @@ fun PlayerArea(
                             )
                         }
 
-                        val hpProgress = (currentCard.hp.toFloat() / currentCard.maxHp.toFloat()).coerceIn(0f, 1f)
+                        val targetHpProgress = (currentCard.hp.toFloat() / currentCard.maxHp.toFloat()).coerceIn(0f, 1f)
+                        val animatedHpProgress by animateFloatAsState(
+                            targetValue = targetHpProgress,
+                            animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+                            label = "hpProgress"
+                        )
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        val barColor = when {
-                            hpProgress > 0.5f -> Color(0xFF43A047)
-                            hpProgress > 0.2f -> Color(0xFFFFB300)
+                        val targetBarColor = when {
+                            targetHpProgress > 0.5f -> Color(0xFF43A047)
+                            targetHpProgress > 0.2f -> Color(0xFFFFB300)
                             else -> Color(0xFFE53935)
                         }
+                        val animatedBarColor by animateColorAsState(
+                            targetValue = targetBarColor,
+                            animationSpec = tween(durationMillis = 400),
+                            label = "hpBarColor"
+                        )
                         Box(
                             modifier = Modifier
                                 .width(120.dp)
@@ -327,8 +664,8 @@ fun PlayerArea(
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .fillMaxWidth(hpProgress)
-                                    .background(barColor, RoundedCornerShape(5.dp))
+                                    .fillMaxWidth(animatedHpProgress)
+                                    .background(animatedBarColor, RoundedCornerShape(5.dp))
                             )
                         }
 
@@ -342,30 +679,97 @@ fun PlayerArea(
                     }
                 }
 
-                val canShowButtons = isCurrentTurn && !isAiControlled &&
+                val isTurnActive = isCurrentTurn &&
                     (gameState == GameState.PLAYER1_TURN || gameState == GameState.PLAYER2_TURN)
+                val canShowButtons = isTurnActive && !isAiControlled
+                val multiHitAttack = currentCard.attacks.firstOrNull {
+                    it.effect is AttackEffect.RandomMultiHit
+                }
+                val showAiRollIndicator = isTurnActive && isAiControlled &&
+                    (isRollingMultiHit || rolledMultiHitCount != null)
 
                 if (canShowButtons) {
-                    Column(modifier = Modifier.padding(start = 20.dp)) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(start = 14.dp)
+                    ) {
                         currentCard.attacks.forEach { attack ->
-                            Button(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        attackAnimationOffsetY.animateTo(
-                                            targetValue = if (player == Player.PLAYER1) 25f else -25f,
-                                            animationSpec = tween(100)
-                                        )
-                                        attackAnimationOffsetY.animateTo(0f, tween(100))
-                                    }
-                                    onAttackSelected(attack)
-                                },
-                                modifier = Modifier.padding(bottom = 6.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 2.dp)
-                            ) {
-                                Text(attack.buttonLabel, fontWeight = FontWeight.Medium)
+                            val multiHitEffect = attack.effect as? AttackEffect.RandomMultiHit
+                            if (multiHitEffect != null) {
+                                MultiHitSpinWheel(
+                                    minHits = multiHitEffect.minHits,
+                                    maxHits = multiHitEffect.maxHits,
+                                    baseDamage = attack.damage,
+                                    isSpinning = isRollingMultiHit,
+                                    spinTargetHits = spinTargetHits,
+                                    rolledHits = rolledMultiHitCount,
+                                    enableHaptics = true,
+                                    onSpinClick = { onRollMultiHit(attack) },
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+
+                                val canStrike = !isRollingMultiHit && rolledMultiHitCount != null
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        coroutineScope.launch {
+                                            attackAnimationOffsetY.animateTo(
+                                                targetValue = if (player == Player.PLAYER1) 25f else -25f,
+                                                animationSpec = tween(100)
+                                            )
+                                            attackAnimationOffsetY.animateTo(0f, tween(100))
+                                        }
+                                        onAttackSelected(attack)
+                                    },
+                                    enabled = canStrike,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 2.dp)
+                                ) {
+                                    Text(
+                                        text = attack.buttonLabel(rolledMultiHitCount),
+                                        fontWeight = if (canStrike) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        coroutineScope.launch {
+                                            attackAnimationOffsetY.animateTo(
+                                                targetValue = if (player == Player.PLAYER1) 25f else -25f,
+                                                animationSpec = tween(100)
+                                            )
+                                            attackAnimationOffsetY.animateTo(0f, tween(100))
+                                        }
+                                        onAttackSelected(attack)
+                                    },
+                                    enabled = !isRollingMultiHit,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 2.dp)
+                                ) {
+                                    Text(attack.buttonLabel, fontWeight = FontWeight.Medium)
+                                }
                             }
                         }
+                    }
+                } else if (showAiRollIndicator && multiHitAttack != null) {
+                    val effect = multiHitAttack.effect as AttackEffect.RandomMultiHit
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(start = 14.dp)
+                    ) {
+                        MultiHitSpinWheel(
+                            minHits = effect.minHits,
+                            maxHits = effect.maxHits,
+                            baseDamage = multiHitAttack.damage,
+                            isSpinning = isRollingMultiHit,
+                            spinTargetHits = spinTargetHits,
+                            rolledHits = rolledMultiHitCount,
+                            enableHaptics = false,
+                            onSpinClick = null
+                        )
                     }
                 }
             }

@@ -38,6 +38,9 @@ data class GameUiState(
     val showHelpDialog: Boolean = false,
     val showExitConfirmDialog: Boolean = false,
     val isHandRevealedInPvp: Boolean = false,
+    val isRollingMultiHit: Boolean = false,
+    val spinTargetHits: Int? = null,
+    val rolledMultiHitCount: Int? = null,
     val winnerName: String = ""
 ) {
     val isMatchInProgress: Boolean
@@ -60,12 +63,14 @@ object CombatEngine {
         attackerCard: Card,
         defenderCard: Card,
         attack: Card.Attack,
-        random: Random = Random.Default
+        random: Random = Random.Default,
+        preRolledHits: Int? = null
     ): AttackOutcome {
         var actualDamage = when (val effect = attack.effect) {
             AttackEffect.Normal -> attack.damage
             is AttackEffect.RandomMultiHit -> {
-                val hits = random.nextInt(effect.minHits, effect.maxHits + 1)
+                val hits = (preRolledHits ?: random.nextInt(effect.minHits, effect.maxHits + 1))
+                    .coerceIn(effect.minHits, effect.maxHits)
                 hits * attack.damage
             }
         }
@@ -287,6 +292,9 @@ class GameViewModel : ViewModel() {
                     damageDisplayValue = null,
                     damageDisplayPlayer = null,
                     reflectedDamageValue = null,
+                    isRollingMultiHit = false,
+                    spinTargetHits = null,
+                    rolledMultiHitCount = null,
                     isHandRevealedInPvp = false
                 )
             }
@@ -316,6 +324,9 @@ class GameViewModel : ViewModel() {
                     damageDisplayValue = null,
                     damageDisplayPlayer = null,
                     reflectedDamageValue = null,
+                    isRollingMultiHit = false,
+                    spinTargetHits = null,
+                    rolledMultiHitCount = null,
                     isHandRevealedInPvp = false
                 )
             }
@@ -324,13 +335,79 @@ class GameViewModel : ViewModel() {
         scheduleStateDrivenActions()
     }
 
+    fun rollMultiHit(attack: Card.Attack) {
+        val effect = attack.effect as? AttackEffect.RandomMultiHit ?: return
+        val state = _uiState.value
+        if (state.isRollingMultiHit || state.rolledMultiHitCount != null) return
+
+        val isP1Turn = state.currentTurn == Player.PLAYER1 && state.gameState == GameState.PLAYER1_TURN
+        val isP2HumanTurn = state.currentTurn == Player.PLAYER2 &&
+            state.gameState == GameState.PLAYER2_TURN &&
+            state.gameMode != GameMode.PLAYER_VS_AI
+        if (!isP1Turn && !isP2HumanTurn) return
+
+        val attackerCard = (if (isP1Turn) state.player1CurrentCard else state.player2CurrentCard) ?: return
+
+        activeTurnJob?.cancel()
+        activeTurnJob = viewModelScope.launch {
+            runMultiHitRollSequence(
+                attackerName = attackerCard.name,
+                attack = attack,
+                effect = effect,
+                promptToStrike = true
+            )
+        }
+    }
+
+    private suspend fun runMultiHitRollSequence(
+        attackerName: String,
+        attack: Card.Attack,
+        effect: AttackEffect.RandomMultiHit,
+        promptToStrike: Boolean
+    ): Int {
+        val finalHits = Random.nextInt(effect.minHits, effect.maxHits + 1)
+        _uiState.update {
+            it.copy(
+                isRollingMultiHit = true,
+                spinTargetHits = finalHits,
+                rolledMultiHitCount = null,
+                gameMessage = "$attackerName is spinning the Wheel of Fate..."
+            )
+        }
+
+        delay(WHEEL_SPIN_DURATION_MS)
+
+        val totalRawDamage = finalHits * attack.damage
+        val rollSummary = if (promptToStrike) {
+            "$attackerName spun ${finalHits}× punches ($totalRawDamage DMG)! Tap ${attack.name} to strike!"
+        } else {
+            "$attackerName spun ${finalHits}× punches ($totalRawDamage DMG)!"
+        }
+
+        _uiState.update {
+            it.copy(
+                isRollingMultiHit = false,
+                spinTargetHits = finalHits,
+                rolledMultiHitCount = finalHits,
+                gameMessage = rollSummary
+            )
+        }
+        return finalHits
+    }
+
     fun performAttack(attack: Card.Attack) {
         val state = _uiState.value
-        if (state.gameState == GameState.ROUND_PROCESSING) return
+        if (state.gameState == GameState.ROUND_PROCESSING || state.isRollingMultiHit) return
 
         val isP1Turn = state.currentTurn == Player.PLAYER1 && state.gameState == GameState.PLAYER1_TURN
         val isP2Turn = state.currentTurn == Player.PLAYER2 && state.gameState == GameState.PLAYER2_TURN
         if (!isP1Turn && !isP2Turn) return
+
+        val isHumanTurn = isP1Turn || state.gameMode != GameMode.PLAYER_VS_AI
+        if (attack.effect is AttackEffect.RandomMultiHit && state.rolledMultiHitCount == null && isHumanTurn) {
+            rollMultiHit(attack)
+            return
+        }
 
         val p1Card = state.player1CurrentCard ?: return
         val p2Card = state.player2CurrentCard ?: return
@@ -342,7 +419,8 @@ class GameViewModel : ViewModel() {
         val outcome = CombatEngine.resolveAttack(
             attackerCard = attackerCard,
             defenderCard = defenderCard,
-            attack = attack
+            attack = attack,
+            preRolledHits = if (attack.effect is AttackEffect.RandomMultiHit) state.rolledMultiHitCount else null
         )
 
         _uiState.update {
@@ -354,6 +432,9 @@ class GameViewModel : ViewModel() {
                 damageDisplayPlayer = defenderPlayer,
                 reflectedDamageValue = outcome.reflectedDamage,
                 showDamageDisplay = true,
+                isRollingMultiHit = false,
+                spinTargetHits = null,
+                rolledMultiHitCount = null,
                 gameMessage = outcome.combatMessage
             )
         }
@@ -394,7 +475,7 @@ class GameViewModel : ViewModel() {
             }
             snapshot.gameMode == GameMode.PLAYER_VS_AI && snapshot.gameState == GameState.PLAYER2_TURN -> {
                 activeTurnJob = viewModelScope.launch {
-                    delay(1500L)
+                    delay(1200L)
                     val current = _uiState.value
                     val aiCard = current.player2CurrentCard ?: return@launch
                     val playerCard = current.player1CurrentCard ?: return@launch
@@ -403,6 +484,15 @@ class GameViewModel : ViewModel() {
                         playerCard = playerCard,
                         difficulty = current.aiDifficulty
                     )
+                    if (chosenAttack.effect is AttackEffect.RandomMultiHit) {
+                        runMultiHitRollSequence(
+                            attackerName = aiCard.name,
+                            attack = chosenAttack,
+                            effect = chosenAttack.effect,
+                            promptToStrike = false
+                        )
+                        delay(650L)
+                    }
                     performAttack(chosenAttack)
                 }
             }
@@ -518,12 +608,19 @@ class GameViewModel : ViewModel() {
         showDamageDisplay = false,
         damageDisplayValue = null,
         damageDisplayPlayer = null,
-        reflectedDamageValue = null
+        reflectedDamageValue = null,
+        isRollingMultiHit = false,
+        spinTargetHits = null,
+        rolledMultiHitCount = null
     )
 
     private fun attackerLabel(turn: Player, mode: GameMode?): String = when {
         turn == Player.PLAYER1 -> "Player 1"
         mode == GameMode.PLAYER_VS_AI -> "AI"
         else -> "Player 2"
+    }
+
+    companion object {
+        const val WHEEL_SPIN_DURATION_MS = 1600L
     }
 }

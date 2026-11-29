@@ -63,10 +63,18 @@ data class Card(
         val effect: AttackEffect = AttackEffect.Normal
     ) {
         val buttonLabel: String
-            get() = when (effect) {
-                AttackEffect.Normal -> "$name ($damage)"
-                is AttackEffect.RandomMultiHit -> "$name (${damage}x${effect.minHits}-${effect.maxHits})"
+            get() = buttonLabel(rolledHits = null)
+
+        fun buttonLabel(rolledHits: Int?): String = when (effect) {
+            AttackEffect.Normal -> "$name ($damage)"
+            is AttackEffect.RandomMultiHit -> {
+                if (rolledHits != null) {
+                    "$name (${damage * rolledHits})"
+                } else {
+                    "$name (${damage * effect.minHits}–${damage * effect.maxHits})"
+                }
             }
+        }
 
         override fun toString(): String = "$name ($damage damage)"
     }

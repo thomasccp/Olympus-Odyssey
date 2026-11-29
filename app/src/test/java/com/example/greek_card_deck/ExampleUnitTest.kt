@@ -108,4 +108,25 @@ class ExampleUnitTest {
         assertFalse(chosenCard.passiveAbility == PassiveAbility.ReflectDamage)
         assertEquals("Poseidon", chosenCard.name)
     }
+
+    @Test
+    fun koalemos_attackLabelAndPreRolledMultiHitDamageMatchRoll() {
+        val koalemos = findTemplate("Koalemos")
+        val brontomelos = findTemplate("Brontomelos") // 400 HP
+        val punch = koalemos.attacks.single()
+
+        assertEquals("Punch (10–100)", punch.buttonLabel)
+        assertEquals("Punch (70)", punch.buttonLabel(rolledHits = 7))
+
+        val outcome = CombatEngine.resolveAttack(
+            attackerCard = koalemos,
+            defenderCard = brontomelos,
+            attack = punch,
+            preRolledHits = 7
+        )
+
+        assertEquals(70, outcome.actualDamage)
+        assertEquals(330, outcome.updatedDefender.hp)
+        assertTrue(outcome.combatMessage.contains("Koalemos unleashes 7 random punches!"))
+    }
 }

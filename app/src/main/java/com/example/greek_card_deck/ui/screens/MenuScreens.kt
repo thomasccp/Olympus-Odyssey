@@ -292,7 +292,7 @@ fun HelpDialog(
                     "3. Special Powers:\n" +
                         "• Alexiores: Armor reduces all incoming attack damage by 20.\n" +
                         "• Anicetus: Reflects damage taken back to the attacker.\n" +
-                        "• Koalemos: Unleashes 1 to 10 random punches (10–100 damage).",
+                        "• Koalemos: Spin the 1–10× Wheel of Fate before striking (10–100 damage).",
                     style = MaterialTheme.typography.bodyMedium
                 )
                 Spacer(modifier = Modifier.height(8.dp))

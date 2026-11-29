@@ -1,5 +1,6 @@
 package com.example.greek_card_deck
 
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -12,6 +13,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -146,6 +150,8 @@ fun CardGameScreen(
                         )
                     }
                     else -> {
+                        val isLandscape =
+                            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
                         Box(modifier = Modifier.fillMaxSize()) {
                             Image(
                                 painter = painterResource(id = R.drawable.game_background),
@@ -153,10 +159,9 @@ fun CardGameScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.SpaceAround
-                            ) {
+
+                            @Composable
+                            fun renderPlayer1(areaModifier: Modifier) {
                                 PlayerArea(
                                     player = Player.PLAYER1,
                                     currentCard = state.player1CurrentCard,
@@ -170,6 +175,10 @@ fun CardGameScreen(
                                         gameViewModel.selectCardFromHand(Player.PLAYER1, index)
                                     },
                                     onAttackSelected = { attack -> gameViewModel.performAttack(attack) },
+                                    isRollingMultiHit = state.currentTurn == Player.PLAYER1 && state.isRollingMultiHit,
+                                    spinTargetHits = if (state.currentTurn == Player.PLAYER1) state.spinTargetHits else null,
+                                    rolledMultiHitCount = if (state.currentTurn == Player.PLAYER1) state.rolledMultiHitCount else null,
+                                    onRollMultiHit = { attack -> gameViewModel.rollMultiHit(attack) },
                                     showDamageText = state.showDamageDisplay,
                                     damageAmount = if (state.damageDisplayPlayer == Player.PLAYER1) {
                                         state.damageDisplayValue
@@ -179,11 +188,15 @@ fun CardGameScreen(
                                     isTakingDamage = (state.damageDisplayPlayer == Player.PLAYER1 && state.damageDisplayValue != null) ||
                                         (state.damageDisplayPlayer == Player.PLAYER2 && state.reflectedDamageValue != null),
                                     isAiControlled = false,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = areaModifier,
                                     glassColor = glassColor,
                                     glassBorder = glassBorder,
                                     graphiteColor = graphiteColor
                                 )
+                            }
+
+                            @Composable
+                            fun renderPlayer2(areaModifier: Modifier) {
                                 PlayerArea(
                                     player = Player.PLAYER2,
                                     currentCard = state.player2CurrentCard,
@@ -197,6 +210,10 @@ fun CardGameScreen(
                                         gameViewModel.selectCardFromHand(Player.PLAYER2, index)
                                     },
                                     onAttackSelected = { attack -> gameViewModel.performAttack(attack) },
+                                    isRollingMultiHit = state.currentTurn == Player.PLAYER2 && state.isRollingMultiHit,
+                                    spinTargetHits = if (state.currentTurn == Player.PLAYER2) state.spinTargetHits else null,
+                                    rolledMultiHitCount = if (state.currentTurn == Player.PLAYER2) state.rolledMultiHitCount else null,
+                                    onRollMultiHit = { attack -> gameViewModel.rollMultiHit(attack) },
                                     showDamageText = state.showDamageDisplay,
                                     damageAmount = if (state.damageDisplayPlayer == Player.PLAYER2) {
                                         state.damageDisplayValue
@@ -206,11 +223,30 @@ fun CardGameScreen(
                                     isTakingDamage = (state.damageDisplayPlayer == Player.PLAYER2 && state.damageDisplayValue != null) ||
                                         (state.damageDisplayPlayer == Player.PLAYER1 && state.reflectedDamageValue != null),
                                     isAiControlled = state.gameMode == GameMode.PLAYER_VS_AI,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = areaModifier,
                                     glassColor = glassColor,
                                     glassBorder = glassBorder,
                                     graphiteColor = graphiteColor
                                 )
+                            }
+
+                            if (isLandscape) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    renderPlayer1(Modifier.weight(1f).fillMaxHeight())
+                                    renderPlayer2(Modifier.weight(1f).fillMaxHeight())
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.SpaceAround
+                                ) {
+                                    renderPlayer1(Modifier.weight(1f))
+                                    renderPlayer2(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
