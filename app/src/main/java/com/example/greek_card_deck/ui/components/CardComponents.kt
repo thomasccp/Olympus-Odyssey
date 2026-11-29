@@ -47,8 +47,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,11 +57,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
@@ -84,6 +84,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.greek_card_deck.audio.LocalGameAudio
+import com.example.greek_card_deck.audio.SfxType
 import com.example.greek_card_deck.model.AttackEffect
 import com.example.greek_card_deck.model.Card
 import com.example.greek_card_deck.model.GameMode
@@ -91,6 +93,7 @@ import com.example.greek_card_deck.model.GameState
 import com.example.greek_card_deck.model.Player
 import com.example.greek_card_deck.model.SpecialPower
 import com.example.greek_card_deck.ui.GameViewModel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
@@ -193,6 +196,7 @@ fun CardInspectionOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val audio = LocalGameAudio.current
     val vibrationEnabled = LocalVibrationEnabled.current
     val haptic = LocalHapticFeedback.current
     var lastCard by remember { androidx.compose.runtime.mutableStateOf<Card?>(null) }
@@ -222,6 +226,7 @@ fun CardInspectionOverlay(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
+                    audio?.playSfx(SfxType.TAP)
                     haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
                     onDismiss()
                 }
@@ -241,6 +246,7 @@ fun CardInspectionOverlay(
                                 RoundedCornerShape(12.dp)
                             )
                             .clickable {
+                                audio?.playSfx(SfxType.TAP)
                                 haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
                                 onDismiss()
                             }
@@ -266,24 +272,224 @@ fun CardInspectionOverlay(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text(
-                    text = "${displayCard.name} • HP: ${displayCard.hp} / ${displayCard.maxHp}",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Tap card to return to table",
-                    color = Color.White.copy(alpha = 0.78f),
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .background(MythicObsidian, RoundedCornerShape(14.dp))
+                        .border(BorderStroke(1.2.dp, MythicGoldBorderBrush), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "${displayCard.name}  •  HP ${displayCard.hp} / ${displayCard.maxHp}",
+                        color = MythicGoldHighlight,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "Tap card to return to arena",
+                        color = MythicCreamText.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }
 }
 
-private val WheelDecelerateEasing = CubicBezierEasing(0.12f, 0.82f, 0.18f, 1f)
+@Composable
+fun HandCardSelectionOverlay(
+    card: Card?,
+    playerLabel: String,
+    onConfirm: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val audio = LocalGameAudio.current
+    val vibrationEnabled = LocalVibrationEnabled.current
+    val haptic = LocalHapticFeedback.current
+    var lastCard by remember { androidx.compose.runtime.mutableStateOf<Card?>(null) }
+    if (card != null) {
+        lastCard = card
+    }
+
+    AnimatedVisibility(
+        visible = card != null,
+        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.7f, animationSpec = tween(240, easing = EaseOutBack)),
+        exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.75f, animationSpec = tween(160)),
+        modifier = modifier
+            .fillMaxSize()
+            .zIndex(11f)
+    ) {
+        val displayCard = card ?: lastCard ?: return@AnimatedVisibility
+        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.8f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    audio?.playSfx(SfxType.TAP)
+                    haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
+                    onBack()
+                }
+                .padding(16.dp)
+        ) {
+            if (isLandscape) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                ) {
+                    CardImage(
+                        card = displayCard,
+                        modifier = Modifier
+                            .size(180.dp, 270.dp)
+                            .border(BorderStroke(2.5.dp, Color(0xFFFFD54F)), RoundedCornerShape(12.dp))
+                    )
+                    HandSelectionInfoColumn(
+                        displayCard = displayCard,
+                        playerLabel = playerLabel,
+                        onConfirm = {
+                            haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
+                            onConfirm()
+                        },
+                        onBack = {
+                            audio?.playSfx(SfxType.TAP)
+                            haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
+                            onBack()
+                        }
+                    )
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                ) {
+                    CardImage(
+                        card = displayCard,
+                        modifier = Modifier
+                            .size(240.dp, 360.dp)
+                            .border(BorderStroke(2.5.dp, Color(0xFFFFD54F)), RoundedCornerShape(12.dp))
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    HandSelectionInfoColumn(
+                        displayCard = displayCard,
+                        playerLabel = playerLabel,
+                        onConfirm = {
+                            haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
+                            onConfirm()
+                        },
+                        onBack = {
+                            audio?.playSfx(SfxType.TAP)
+                            haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
+                            onBack()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandSelectionInfoColumn(
+    displayCard: Card,
+    playerLabel: String,
+    onConfirm: () -> Unit,
+    onBack: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .background(MythicObsidian, RoundedCornerShape(16.dp))
+            .border(BorderStroke(1.3.dp, MythicGoldBorderBrush), RoundedCornerShape(16.dp))
+            .padding(horizontal = 20.dp, vertical = 14.dp)
+    ) {
+        Text(
+            text = "$playerLabel — Deploy ${displayCard.name}?",
+            color = MythicGoldHighlight,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            textAlign = TextAlign.Center
+        )
+        if (displayCard.title.isNotBlank()) {
+            Text(
+                text = displayCard.title,
+                color = MythicMutedGold,
+                style = MaterialTheme.typography.bodySmall,
+                fontStyle = FontStyle.Italic,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = buildString {
+                append("HP: ${displayCard.maxHp}  •  ")
+                append(displayCard.attacks.joinToString(", ") { it.buttonLabel })
+            },
+            color = MythicCreamText.copy(alpha = 0.92f),
+            style = MaterialTheme.typography.labelMedium,
+            textAlign = TextAlign.Center
+        )
+        displayCard.passiveAbility?.let { passive ->
+            Text(
+                text = passive.badgeText,
+                color = Color(0xFF81D4FA),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        displayCard.specialPower?.let { power ->
+            Text(
+                text = power.badgeText,
+                color = Color(0xFFE1BEE7),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MythicActionButton(
+                text = "← Back",
+                onClick = onBack,
+                backgroundBrush = Brush.verticalGradient(
+                    listOf(Color(0xEB262320), Color(0xF5141210))
+                ),
+                borderBrush = Brush.linearGradient(
+                    listOf(MythicGoldPrimary.copy(alpha = 0.6f), MythicGoldDeep)
+                )
+            )
+
+            MythicActionButton(
+                text = "✓ Confirm Card",
+                onClick = onConfirm,
+                backgroundBrush = Brush.verticalGradient(
+                    listOf(Color(0xFFFFD54F), Color(0xFFD49A1A))
+                ),
+                textColor = Color(0xFF231400)
+            )
+        }
+    }
+}
+
+private val WheelBrakeEasing = CubicBezierEasing(0.30f, 0.42f, 0.15f, 1f)
+private const val FREE_SPIN_DEG_PER_SEC = 780f
 
 @Composable
 fun MultiHitSpinWheel(
@@ -291,12 +497,15 @@ fun MultiHitSpinWheel(
     maxHits: Int,
     baseDamage: Int,
     isSpinning: Boolean,
+    isBraking: Boolean = false,
     spinTargetHits: Int?,
     rolledHits: Int?,
     enableHaptics: Boolean,
     onSpinClick: (() -> Unit)?,
+    onStopClick: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val audio = LocalGameAudio.current
     val haptic = LocalHapticFeedback.current
     val vibrationEnabled = LocalVibrationEnabled.current
     val values = remember(minHits, maxHits) { (minHits..maxHits).toList() }
@@ -305,17 +514,29 @@ fun MultiHitSpinWheel(
 
     val wheelAngle = remember { Animatable(0f) }
 
-    LaunchedEffect(isSpinning, spinTargetHits, rolledHits) {
+    LaunchedEffect(isSpinning, isBraking, spinTargetHits, rolledHits) {
         when {
+            isSpinning && !isBraking -> {
+                var lastFrameNanos = withFrameNanos { it }
+                while (isActive) {
+                    val now = withFrameNanos { it }
+                    val dtSec = ((now - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                    lastFrameNanos = now
+                    wheelAngle.snapTo(wheelAngle.value + FREE_SPIN_DEG_PER_SEC * dtSec)
+                }
+            }
             isSpinning && spinTargetHits != null -> {
                 val targetIndex = (spinTargetHits - minHits).coerceIn(0, sliceCount - 1)
                 val landingMod = ((360f - (targetIndex * sweepDeg) % 360f) % 360f)
-                wheelAngle.snapTo(0f)
+                val startAngle = wheelAngle.value
+                val currentMod = ((startAngle % 360f) + 360f) % 360f
+                val forwardToLanding = ((landingMod - currentMod) + 360f) % 360f
+                val targetAngle = startAngle + 360f + forwardToLanding
                 wheelAngle.animateTo(
-                    targetValue = 360f * 5f + landingMod,
+                    targetValue = targetAngle,
                     animationSpec = tween(
-                        durationMillis = GameViewModel.WHEEL_SPIN_DURATION_MS.toInt(),
-                        easing = WheelDecelerateEasing
+                        durationMillis = GameViewModel.WHEEL_BRAKE_DURATION_MS.toInt(),
+                        easing = WheelBrakeEasing
                     )
                 )
             }
@@ -338,14 +559,26 @@ fun MultiHitSpinWheel(
     val liveHitsAtPointer = values[activeSliceIndex]
 
     LaunchedEffect(activeSliceIndex, isSpinning) {
-        if (isSpinning && enableHaptics) {
-            haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
+        if (isSpinning) {
+            audio?.playSfx(
+                SfxType.WHEEL_TICK,
+                pitchRate = 0.92f + (activeSliceIndex * 0.02f)
+            )
+            if (enableHaptics) {
+                haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
+            }
         }
     }
 
     LaunchedEffect(rolledHits) {
-        if (rolledHits != null && enableHaptics) {
-            haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
+        if (rolledHits != null) {
+            audio?.playSfx(
+                SfxType.WHEEL_LOCK,
+                pitchRate = if (rolledHits >= maxHits - 2) 1.15f else 1.0f
+            )
+            if (enableHaptics) {
+                haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
+            }
         }
     }
 
@@ -361,6 +594,7 @@ fun MultiHitSpinWheel(
     }
 
     val canTapToSpin = !isSpinning && rolledHits == null && onSpinClick != null
+    val canTapToStop = isSpinning && !isBraking && onStopClick != null
     val textPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textAlign = Paint.Align.CENTER
@@ -377,13 +611,16 @@ fun MultiHitSpinWheel(
             modifier = Modifier
                 .size(116.dp)
                 .then(
-                    if (canTapToSpin) {
-                        Modifier.clickable {
+                    when {
+                        canTapToSpin -> Modifier.clickable {
                             haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
                             onSpinClick()
                         }
-                    } else {
-                        Modifier
+                        canTapToStop -> Modifier.clickable {
+                            haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
+                            onStopClick(liveHitsAtPointer)
+                        }
+                        else -> Modifier
                     }
                 )
         ) {
@@ -513,30 +750,40 @@ fun MultiHitSpinWheel(
 
         when {
             canTapToSpin -> {
-                Button(
+                MythicActionButton(
+                    text = "🎡 Spin (${minHits}–${maxHits}×)",
                     onClick = {
                         haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
                         onSpinClick()
                     },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFFFB300),
-                        contentColor = Color(0xFF261600)
+                    backgroundBrush = Brush.verticalGradient(
+                        listOf(Color(0xFFFFD54F), Color(0xFFD49A1A))
                     ),
-                    elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 4.dp)
-                ) {
-                    Text(
-                        text = "Spin Wheel (${minHits}–${maxHits}×)",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                    textColor = Color(0xFF231400),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
+            canTapToStop -> {
+                MythicActionButton(
+                    text = "🛑 STOP! (${liveHitsAtPointer}×)",
+                    onClick = {
+                        haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
+                        onStopClick(liveHitsAtPointer)
+                    },
+                    backgroundBrush = Brush.verticalGradient(
+                        listOf(Color(0xFFD32F2F), Color(0xFF7F0000))
+                    ),
+                    borderBrush = Brush.linearGradient(
+                        listOf(MythicGoldHighlight, Color(0xFFFF5252))
+                    ),
+                    textColor = MythicCreamText,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                )
             }
             isSpinning -> {
                 Box(
                     modifier = Modifier
-                        .background(Color(0xFF261C08).copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+                        .background(Color(0xFF261C08).copy(alpha = 0.92f), RoundedCornerShape(12.dp))
                         .border(BorderStroke(1.5.dp, Color(0xFFFFD54F)), RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
@@ -597,19 +844,19 @@ fun PlayerArea(
     onActivateFreeze: () -> Unit = {},
     onOpenReviveDialog: () -> Unit = {},
     isRollingMultiHit: Boolean = false,
+    isBrakingMultiHit: Boolean = false,
     spinTargetHits: Int? = null,
     rolledMultiHitCount: Int? = null,
     onRollMultiHit: (Card.Attack) -> Unit = {},
+    onStopMultiHit: (Card.Attack, Int) -> Unit = { _, _ -> },
     showDamageText: Boolean,
     damageAmount: Int?,
     isTakingDamage: Boolean,
     isAiControlled: Boolean,
-    modifier: Modifier = Modifier,
-    glassColor: Color,
-    glassBorder: Color,
-    graphiteColor: Color
+    modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val audio = LocalGameAudio.current
     val haptic = LocalHapticFeedback.current
     val vibrationEnabled = LocalVibrationEnabled.current
     val attackAnimationOffsetY = remember { Animatable(0f) }
@@ -636,30 +883,58 @@ fun PlayerArea(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .padding(8.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
     ) {
         val playerName = when {
-            player == Player.PLAYER1 -> "Player 1"
-            isAiControlled -> "AI"
-            else -> "Player 2"
+            player == Player.PLAYER1 -> "PLAYER 1"
+            isAiControlled -> "OLYMPUS AI"
+            else -> "PLAYER 2"
         }
         val totalCardsLeft = hand.size + if (currentCard != null) 1 else 0
+        val ribbonShape = RoundedCornerShape(50)
 
-        Box(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .padding(bottom = 6.dp)
-                .background(glassColor, RoundedCornerShape(12.dp))
-                .border(BorderStroke(1.dp, glassBorder), RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .clip(ribbonShape)
+                .background(
+                    if (isCurrentTurn) Color(0xEB2B1D0D) else Color(0xD414110E)
+                )
+                .border(
+                    if (isCurrentTurn) {
+                        BorderStroke(1.3.dp, MythicGoldBorderBrush)
+                    } else {
+                        BorderStroke(1.dp, MythicGoldPrimary.copy(alpha = 0.35f))
+                    },
+                    ribbonShape
+                )
+                .padding(horizontal = 14.dp, vertical = 5.dp)
         ) {
             Text(
-                text = "$playerName - Cards Left: $totalCardsLeft",
-                color = graphiteColor,
-                style = MaterialTheme.typography.labelMedium,
+                text = if (isCurrentTurn) "❖ $playerName" else playerName,
+                color = if (isCurrentTurn) MythicGoldHighlight else MythicCreamText.copy(alpha = 0.8f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.9.sp
+            )
+            Text(
+                text = "•  $totalCardsLeft Cards",
+                color = MythicMutedGold,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Medium
             )
+            if (graveyardCount > 0) {
+                Text(
+                    text = "•  💀 $graveyardCount",
+                    color = Color(0xFFCE93D8),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
 
         val isSelectingCard =
@@ -668,30 +943,38 @@ fun PlayerArea(
 
         if (isSelectingCard) {
             val requiresPassAndPlayReveal = gameMode == GameMode.PLAYER_VS_PLAYER && !isHandRevealedInPvp
+            val trayShape = RoundedCornerShape(14.dp)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxWidth(0.98f)
-                    .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                    .padding(vertical = 12.dp, horizontal = 4.dp)
+                    .clip(trayShape)
+                    .background(MythicObsidianDeep)
+                    .border(BorderStroke(1.2.dp, MythicGoldPrimary.copy(alpha = 0.55f)), trayShape)
+                    .padding(vertical = 10.dp, horizontal = 6.dp)
             ) {
                 if (requiresPassAndPlayReveal) {
                     Text(
-                        text = "Pass device to $playerName",
-                        color = Color.White,
+                        text = "Pass device to ${if (player == Player.PLAYER1) "Player 1" else "Player 2"}",
+                        color = MythicCreamText,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
-                    Button(onClick = onRevealHand) {
-                        Text("Reveal $playerName's Hand")
-                    }
+                    MythicActionButton(
+                        text = "Reveal Hand",
+                        onClick = {
+                            audio?.playSfx(SfxType.TAP)
+                            onRevealHand()
+                        }
+                    )
                 } else {
                     Text(
-                        text = "Swipe to Browse Hand ◀ ▶",
-                        color = Color.White.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
+                        text = "❖  SWIPE & TAP A CARD TO INSPECT  ❖",
+                        color = MythicGoldHighlight,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
                         modifier = Modifier.padding(bottom = 8.dp)
                     )
 
@@ -699,8 +982,8 @@ fun PlayerArea(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(130.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         itemsIndexed(
                             items = hand,
@@ -711,12 +994,15 @@ fun PlayerArea(
                                 modifier = Modifier
                                     .animateItem()
                                     .size(85.dp, 125.dp)
-                                    .border(BorderStroke(1.dp, glassBorder), RoundedCornerShape(8.dp))
+                                    .border(
+                                        BorderStroke(1.3.dp, MythicGoldPrimary.copy(alpha = 0.72f)),
+                                        RoundedCornerShape(8.dp)
+                                    )
                                     .clickable {
+                                        audio?.playSfx(SfxType.TAP)
                                         haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
                                         onCardSelectedFromHand(index)
                                     }
-                                    .padding(2.dp)
                             )
                         }
                     }
@@ -731,22 +1017,20 @@ fun PlayerArea(
             if (currentCard != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(contentAlignment = Alignment.Center) {
+                        val cardBorder = when {
+                            isCardFrozen -> BorderStroke(2.5.dp, Color(0xFF40C4FF))
+                            isCurrentTurn -> BorderStroke(2.dp, MythicGoldBorderBrush)
+                            else -> BorderStroke(1.3.dp, MythicGoldPrimary.copy(alpha = 0.55f))
+                        }
+
                         Box(
                             modifier = Modifier
-                                .size(100.dp, 150.dp)
+                                .size(102.dp, 153.dp)
                                 .offset(x = damageShakeOffsetX.value.dp, y = attackAnimationOffsetY.value.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .then(
-                                    if (isCardFrozen) {
-                                        Modifier.border(
-                                            BorderStroke(2.5.dp, Color(0xFF40C4FF)),
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(cardBorder, RoundedCornerShape(10.dp))
                                 .clickable {
+                                    audio?.playSfx(SfxType.TAP)
                                     haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
                                     onInspectCard()
                                 }
@@ -790,25 +1074,28 @@ fun PlayerArea(
                         )
                     }
 
+                    val statPlaqueShape = RoundedCornerShape(14.dp)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .padding(top = 10.dp)
-                            .background(glassColor, RoundedCornerShape(20.dp))
-                            .border(BorderStroke(1.dp, glassBorder), RoundedCornerShape(20.dp))
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .padding(top = 8.dp)
+                            .clip(statPlaqueShape)
+                            .background(MythicObsidian)
+                            .border(BorderStroke(1.2.dp, MythicGoldBorderBrush), statPlaqueShape)
+                            .padding(horizontal = 16.dp, vertical = 9.dp)
                     ) {
                         Text(
                             text = currentCard.name,
-                            fontWeight = FontWeight.SemiBold,
-                            color = graphiteColor,
-                            fontSize = 16.sp
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MythicGoldHighlight,
+                            fontSize = 15.sp,
+                            letterSpacing = 0.4.sp
                         )
 
                         currentCard.passiveAbility?.let { passive ->
                             Text(
                                 text = passive.badgeText,
-                                color = Color(0xFF1565C0),
+                                color = Color(0xFF81D4FA),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(top = 2.dp)
@@ -819,9 +1106,9 @@ fun PlayerArea(
                             Text(
                                 text = if (currentCard.isSpecialPowerUsed) power.usedBadgeText else power.badgeText,
                                 color = if (currentCard.isSpecialPowerUsed) {
-                                    graphiteColor.copy(alpha = 0.5f)
+                                    MythicMutedGold.copy(alpha = 0.55f)
                                 } else {
-                                    Color(0xFF6A1B9A)
+                                    Color(0xFFE1BEE7)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -835,38 +1122,41 @@ fun PlayerArea(
                             animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
                             label = "hpProgress"
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(7.dp))
 
                         val targetBarColor = when {
-                            targetHpProgress > 0.5f -> Color(0xFF43A047)
+                            targetHpProgress > 0.5f -> Color(0xFF4CAF50)
                             targetHpProgress > 0.2f -> Color(0xFFFFB300)
-                            else -> Color(0xFFE53935)
+                            else -> Color(0xFFEF5350)
                         }
                         val animatedBarColor by animateColorAsState(
                             targetValue = targetBarColor,
                             animationSpec = tween(durationMillis = 400),
                             label = "hpBarColor"
                         )
+                        val barShape = RoundedCornerShape(5.dp)
                         Box(
                             modifier = Modifier
-                                .width(120.dp)
-                                .height(10.dp)
-                                .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(5.dp))
+                                .width(122.dp)
+                                .height(9.dp)
+                                .clip(barShape)
+                                .background(Color(0xFF090705))
+                                .border(BorderStroke(0.8.dp, MythicGoldPrimary.copy(alpha = 0.5f)), barShape)
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .fillMaxWidth(animatedHpProgress)
-                                    .background(animatedBarColor, RoundedCornerShape(5.dp))
+                                    .background(animatedBarColor, barShape)
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
                         Text(
-                            text = "HP: ${currentCard.hp} / ${currentCard.maxHp}",
-                            color = graphiteColor.copy(alpha = 0.85f),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium
+                            text = "HP ${currentCard.hp} / ${currentCard.maxHp}",
+                            color = MythicCreamText.copy(alpha = 0.9f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -883,55 +1173,52 @@ fun PlayerArea(
                 if (canShowButtons) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(start = 14.dp)
+                        modifier = Modifier.padding(start = 12.dp)
                     ) {
                         when (currentCard.specialPower) {
                             SpecialPower.FreezeOpponent -> {
                                 if (!currentCard.isSpecialPowerUsed) {
-                                    Button(
+                                    MythicActionButton(
+                                        text = "❄️ Freeze (1 Round)",
                                         onClick = {
                                             haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
                                             onActivateFreeze()
                                         },
                                         enabled = !isRollingMultiHit,
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF0288D1),
-                                            contentColor = Color.White
+                                        backgroundBrush = Brush.verticalGradient(
+                                            listOf(Color(0xF00D3B56), Color(0xF5071E2E))
                                         ),
-                                        elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 3.dp)
-                                    ) {
-                                        Text("❄️ Freeze (1 Round)", fontWeight = FontWeight.Bold)
-                                    }
+                                        borderBrush = Brush.linearGradient(
+                                            listOf(Color(0xFF80D8FF), MythicGoldPrimary)
+                                        ),
+                                        textColor = Color(0xFFE1F5FE),
+                                        modifier = Modifier.padding(bottom = 8.dp)
+                                    )
                                 }
                             }
                             SpecialPower.ReviveDefeatedCard -> {
                                 if (!currentCard.isSpecialPowerUsed) {
                                     val canRevive = graveyardCount > 0 && !isRollingMultiHit
-                                    Button(
+                                    MythicActionButton(
+                                        text = if (graveyardCount > 0) {
+                                            "💀 Revive Fallen ($graveyardCount)"
+                                        } else {
+                                            "💀 Revive (0 Fallen)"
+                                        },
                                         onClick = {
                                             haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.TextHandleMove)
                                             onOpenReviveDialog()
                                         },
                                         enabled = canRevive,
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFF6A1B9A),
-                                            contentColor = Color.White
+                                        backgroundBrush = Brush.verticalGradient(
+                                            listOf(Color(0xF03B174D), Color(0xF51C0A26))
                                         ),
-                                        elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = if (graveyardCount > 0) {
-                                                "💀 Revive Card ($graveyardCount)"
-                                            } else {
-                                                "💀 Revive (0 Fallen)"
-                                            },
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
+                                        borderBrush = Brush.linearGradient(
+                                            listOf(Color(0xFFE1BEE7), MythicGoldPrimary)
+                                        ),
+                                        textColor = Color(0xFFF3E5F5),
+                                        modifier = Modifier.padding(bottom = 8.dp)
+                                    )
                                 }
                             }
                             null -> Unit
@@ -945,15 +1232,18 @@ fun PlayerArea(
                                     maxHits = multiHitEffect.maxHits,
                                     baseDamage = attack.damage,
                                     isSpinning = isRollingMultiHit,
+                                    isBraking = isBrakingMultiHit,
                                     spinTargetHits = spinTargetHits,
                                     rolledHits = rolledMultiHitCount,
                                     enableHaptics = true,
                                     onSpinClick = { onRollMultiHit(attack) },
+                                    onStopClick = { liveHits -> onStopMultiHit(attack, liveHits) },
                                     modifier = Modifier.padding(bottom = 8.dp)
                                 )
 
                                 val canStrike = !isRollingMultiHit && rolledMultiHitCount != null
-                                Button(
+                                MythicActionButton(
+                                    text = "⚔  ${attack.buttonLabel(rolledMultiHitCount)}",
                                     onClick = {
                                         haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
                                         coroutineScope.launch {
@@ -966,17 +1256,11 @@ fun PlayerArea(
                                         onAttackSelected(attack)
                                     },
                                     enabled = canStrike,
-                                    modifier = Modifier.padding(bottom = 6.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 2.dp)
-                                ) {
-                                    Text(
-                                        text = attack.buttonLabel(rolledMultiHitCount),
-                                        fontWeight = if (canStrike) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                }
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
                             } else {
-                                Button(
+                                MythicActionButton(
+                                    text = "⚔  ${attack.buttonLabel}",
                                     onClick = {
                                         haptic.performGameHaptic(vibrationEnabled, HapticFeedbackType.LongPress)
                                         coroutineScope.launch {
@@ -989,12 +1273,8 @@ fun PlayerArea(
                                         onAttackSelected(attack)
                                     },
                                     enabled = !isRollingMultiHit,
-                                    modifier = Modifier.padding(bottom = 6.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    elevation = ButtonDefaults.elevatedButtonElevation(defaultElevation = 2.dp)
-                                ) {
-                                    Text(attack.buttonLabel, fontWeight = FontWeight.Medium)
-                                }
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
                             }
                         }
                     }
@@ -1002,13 +1282,14 @@ fun PlayerArea(
                     val effect = multiHitAttack.effect as AttackEffect.RandomMultiHit
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(start = 14.dp)
+                        modifier = Modifier.padding(start = 12.dp)
                     ) {
                         MultiHitSpinWheel(
                             minHits = effect.minHits,
                             maxHits = effect.maxHits,
                             baseDamage = multiHitAttack.damage,
                             isSpinning = isRollingMultiHit,
+                            isBraking = isBrakingMultiHit,
                             spinTargetHits = spinTargetHits,
                             rolledHits = rolledMultiHitCount,
                             enableHaptics = false,

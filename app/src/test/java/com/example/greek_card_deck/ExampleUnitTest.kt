@@ -1,10 +1,14 @@
 package com.example.greek_card_deck
 
+import com.example.greek_card_deck.audio.SfxType
 import com.example.greek_card_deck.model.AiDifficulty
 import com.example.greek_card_deck.model.Deck
+import com.example.greek_card_deck.model.GameState
 import com.example.greek_card_deck.model.PassiveAbility
+import com.example.greek_card_deck.model.Player
 import com.example.greek_card_deck.model.SpecialPower
 import com.example.greek_card_deck.ui.CombatEngine
+import com.example.greek_card_deck.ui.GameViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -166,5 +170,101 @@ class ExampleUnitTest {
                 difficulty = AiDifficulty.HARD
             )
         )
+    }
+
+    @Test
+    fun museumMode_all17CardsHaveMythologyTitlesAndLoreAndViewModelNavigates() {
+        assertEquals(17, Deck.UNIQUE_CARD_TEMPLATES.size)
+        Deck.UNIQUE_CARD_TEMPLATES.forEach { card ->
+            assertTrue("${card.name} should have a title", card.title.isNotBlank())
+            assertTrue("${card.name} should have mythology lore", card.lore.length >= 80)
+        }
+
+        val vm = GameViewModel()
+        assertTrue(vm.uiState.value.isMusicEnabled)
+        assertTrue(vm.uiState.value.isSoundEnabled)
+        assertTrue(vm.uiState.value.isVibrationEnabled)
+
+        vm.openMuseum()
+        assertEquals(GameState.MUSEUM, vm.uiState.value.gameState)
+        assertFalse(vm.uiState.value.isMatchInProgress)
+        assertNull(vm.uiState.value.museumCardIndex)
+
+        vm.selectMuseumCard(16) // Zeus
+        assertEquals(16, vm.uiState.value.museumCardIndex)
+        assertTrue(vm.uiState.value.gameMessage.contains("Zeus"))
+
+        vm.selectMuseumCard(null)
+        assertNull(vm.uiState.value.museumCardIndex)
+    }
+
+    @Test
+    fun handSelection_previewAllowsBackOrConfirmDeploymentWithAudioEvent() {
+        val vm = GameViewModel()
+        vm.startPvpGame()
+
+        val initialHandSize = vm.uiState.value.player1Hand.size
+        val targetCard = vm.uiState.value.player1Hand[2]
+        assertNull(vm.uiState.value.pendingSelectionCard)
+        assertNull(vm.uiState.value.player1CurrentCard)
+
+        // Tap card -> opens enlarged preview without deploying yet
+        vm.previewCardFromHand(Player.PLAYER1, 2)
+        assertEquals(targetCard.instanceId, vm.uiState.value.pendingSelectionCard?.instanceId)
+        assertNull(vm.uiState.value.player1CurrentCard)
+        assertEquals(initialHandSize, vm.uiState.value.player1Hand.size)
+
+        // Back -> cancels preview and keeps card in hand
+        vm.cancelPendingCardSelection()
+        assertNull(vm.uiState.value.pendingSelectionCard)
+        assertNull(vm.uiState.value.player1CurrentCard)
+        assertEquals(initialHandSize, vm.uiState.value.player1Hand.size)
+
+        // Tap again & Confirm -> deploys card to arena and emits CARD_DEPLOY SFX
+        vm.previewCardFromHand(Player.PLAYER1, 2)
+        vm.confirmPendingCardSelection()
+        assertNull(vm.uiState.value.pendingSelectionCard)
+        assertEquals(targetCard.instanceId, vm.uiState.value.player1CurrentCard?.instanceId)
+        assertEquals(initialHandSize - 1, vm.uiState.value.player1Hand.size)
+        assertEquals(GameState.PLAYER2_SELECT_CARD, vm.uiState.value.gameState)
+        assertEquals(SfxType.CARD_DEPLOY, vm.uiState.value.lastAudioEvent)
+    }
+
+    @Test
+    fun koalemosWheel_spinsContinuouslyUntilPlayerStopsAndCoastsWithinRange() {
+        val koalemos = findTemplate("Koalemos")
+        val punch = koalemos.attacks.single()
+        val effect = punch.effect as com.example.greek_card_deck.model.AttackEffect.RandomMultiHit
+
+        // Player-timed stop coasts 2..3 slices forward along the wheel (wrapping 1..10)
+        repeat(20) { seed ->
+            val landed = CombatEngine.resolveStoppedWheelHits(
+                effect = effect,
+                currentSliceHits = 2, // 2 slices backward on 1..10 wraps to 10 or 9!
+                random = Random(seed)
+            )
+            assertTrue("Expected 9 or 10 from slice 2 coast, got $landed", landed == 9 || landed == 10)
+        }
+
+        // Verify GameViewModel keeps wheel spinning until player stops it
+        val vm = GameViewModel()
+        var p1Index = -1
+        repeat(20) {
+            if (p1Index < 0) {
+                vm.startPvpGame()
+                p1Index = vm.uiState.value.player1Hand.indexOfFirst { it.name == "Koalemos" }
+            }
+        }
+        assertTrue("Expected Koalemos in Player 1 hand", p1Index >= 0)
+
+        vm.selectCardFromHand(Player.PLAYER1, p1Index)
+        vm.selectCardFromHand(Player.PLAYER2, 0)
+        assertEquals(GameState.PLAYER1_TURN, vm.uiState.value.gameState)
+
+        vm.rollMultiHit(punch)
+        assertTrue(vm.uiState.value.isRollingMultiHit)
+        assertFalse(vm.uiState.value.isBrakingMultiHit)
+        assertNull(vm.uiState.value.spinTargetHits)
+        assertNull(vm.uiState.value.rolledMultiHitCount)
     }
 }

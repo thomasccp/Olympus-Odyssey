@@ -8,6 +8,7 @@ enum class Player { PLAYER1, PLAYER2 }
 enum class GameState {
     PRE_GAME,
     DIFFICULTY_SELECTION,
+    MUSEUM,
     PLAYER1_SELECT_CARD,
     PLAYER2_SELECT_CARD,
     PLAYER1_TURN,
@@ -66,6 +67,8 @@ sealed interface AttackEffect {
 data class Card(
     val instanceId: Int = 0,
     val name: String,
+    val title: String = "",
+    val lore: String = "",
     val maxHp: Int,
     val hp: Int = maxHp,
     @DrawableRes val drawableResId: Int,

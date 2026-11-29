@@ -3,6 +3,7 @@ package com.example.greek_card_deck.ui
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.greek_card_deck.audio.SfxType
 import com.example.greek_card_deck.model.AiDifficulty
 import com.example.greek_card_deck.model.AttackEffect
 import com.example.greek_card_deck.model.Card
@@ -22,6 +23,12 @@ import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 @Immutable
+data class PendingHandSelection(
+    val player: Player,
+    val cardIndex: Int
+)
+
+@Immutable
 data class GameUiState(
     val player1Hand: List<Card> = emptyList(),
     val player2Hand: List<Card> = emptyList(),
@@ -32,6 +39,8 @@ data class GameUiState(
     val currentTurn: Player = Player.PLAYER1,
     val frozenPlayer: Player? = null,
     val inspectedPlayer: Player? = null,
+    val pendingHandSelection: PendingHandSelection? = null,
+    val museumCardIndex: Int? = null,
     val gameState: GameState = GameState.PRE_GAME,
     val gameMessage: String = "Select Game Mode",
     val gameMode: GameMode? = null,
@@ -45,8 +54,13 @@ data class GameUiState(
     val showReviveDialog: Boolean = false,
     val showExitConfirmDialog: Boolean = false,
     val isVibrationEnabled: Boolean = true,
+    val isSoundEnabled: Boolean = true,
+    val isMusicEnabled: Boolean = true,
+    val audioEventCounter: Long = 0L,
+    val lastAudioEvent: SfxType? = null,
     val isHandRevealedInPvp: Boolean = false,
     val isRollingMultiHit: Boolean = false,
+    val isBrakingMultiHit: Boolean = false,
     val spinTargetHits: Int? = null,
     val rolledMultiHitCount: Int? = null,
     val winnerName: String = ""
@@ -54,6 +68,7 @@ data class GameUiState(
     val isMatchInProgress: Boolean
         get() = gameState != GameState.PRE_GAME &&
             gameState != GameState.DIFFICULTY_SELECTION &&
+            gameState != GameState.MUSEUM &&
             gameState != GameState.GAME_OVER
 
     val inspectedCard: Card?
@@ -61,6 +76,14 @@ data class GameUiState(
             Player.PLAYER1 -> player1CurrentCard
             Player.PLAYER2 -> player2CurrentCard
             null -> null
+        }
+
+    val pendingSelectionCard: Card?
+        get() = pendingHandSelection?.let { sel ->
+            when (sel.player) {
+                Player.PLAYER1 -> player1Hand.getOrNull(sel.cardIndex)
+                Player.PLAYER2 -> player2Hand.getOrNull(sel.cardIndex)
+            }
         }
 }
 
@@ -230,6 +253,21 @@ object CombatEngine {
             }
         }
     }
+
+    fun resolveStoppedWheelHits(
+        effect: AttackEffect.RandomMultiHit,
+        currentSliceHits: Int?,
+        random: Random = Random.Default
+    ): Int {
+        val sliceCount = (effect.maxHits - effect.minHits + 1).coerceAtLeast(1)
+        if (currentSliceHits == null) {
+            return random.nextInt(effect.minHits, effect.maxHits + 1)
+        }
+        val currentIdx = (currentSliceHits - effect.minHits).coerceIn(0, sliceCount - 1)
+        val coastSlices = random.nextInt(2, 4) // 2..3 slices of physical wheel momentum
+        val landedIdx = ((currentIdx - coastSlices) % sliceCount + sliceCount) % sliceCount
+        return effect.minHits + landedIdx
+    }
 }
 
 class GameViewModel : ViewModel() {
@@ -252,8 +290,67 @@ class GameViewModel : ViewModel() {
         _uiState.update { it.copy(isVibrationEnabled = enabled) }
     }
 
+    fun setSoundEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(isSoundEnabled = enabled) }
+    }
+
+    fun setMusicEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(isMusicEnabled = enabled) }
+    }
+
     fun setShowReviveDialog(show: Boolean) {
         _uiState.update { it.copy(showReviveDialog = show) }
+    }
+
+    fun openMuseum() {
+        activeTurnJob?.cancel()
+        damageHideJob?.cancel()
+        _uiState.update {
+            it.copy(
+                gameState = GameState.MUSEUM,
+                museumCardIndex = null,
+                gameMessage = "Pantheon Museum — Tap a Card to Read Its Legend"
+            )
+        }
+    }
+
+    fun selectMuseumCard(index: Int?) {
+        val card = index?.let { Deck.UNIQUE_CARD_TEMPLATES.getOrNull(it) }
+        _uiState.update {
+            it.copy(
+                museumCardIndex = if (card != null) index else null,
+                gameMessage = if (card != null) {
+                    "${card.name} — ${card.title}"
+                } else {
+                    "Pantheon Museum — Tap a Card to Read Its Legend"
+                }
+            )
+        }
+    }
+
+    fun previewCardFromHand(player: Player, cardIndexInHand: Int) {
+        val state = _uiState.value
+        val validSelectionState =
+            (player == Player.PLAYER1 && state.gameState == GameState.PLAYER1_SELECT_CARD) ||
+                (player == Player.PLAYER2 && state.gameState == GameState.PLAYER2_SELECT_CARD)
+        if (!validSelectionState) return
+
+        val hand = if (player == Player.PLAYER1) state.player1Hand else state.player2Hand
+        if (cardIndexInHand !in hand.indices) return
+
+        _uiState.update {
+            it.copy(pendingHandSelection = PendingHandSelection(player, cardIndexInHand))
+        }
+    }
+
+    fun cancelPendingCardSelection() {
+        _uiState.update { it.copy(pendingHandSelection = null) }
+    }
+
+    fun confirmPendingCardSelection() {
+        val pending = _uiState.value.pendingHandSelection ?: return
+        _uiState.update { it.copy(pendingHandSelection = null) }
+        selectCardFromHand(pending.player, pending.cardIndex)
     }
 
     fun toggleInspectCard(player: Player) {
@@ -296,14 +393,19 @@ class GameViewModel : ViewModel() {
     fun resetToMainMenu() {
         activeTurnJob?.cancel()
         damageHideJob?.cancel()
-        val keepVibration = _uiState.value.isVibrationEnabled
-        _uiState.value = GameUiState(isVibrationEnabled = keepVibration)
+        val current = _uiState.value
+        _uiState.value = GameUiState(
+            isVibrationEnabled = current.isVibrationEnabled,
+            isSoundEnabled = current.isSoundEnabled,
+            isMusicEnabled = current.isMusicEnabled,
+            audioEventCounter = current.audioEventCounter
+        )
     }
 
     private fun startNewMatch(mode: GameMode, difficulty: AiDifficulty) {
         activeTurnJob?.cancel()
         damageHideJob?.cancel()
-        val keepVibration = _uiState.value.isVibrationEnabled
+        val current = _uiState.value
 
         deck.resetAndShuffle()
         val p1Hand = mutableListOf<Card>()
@@ -318,7 +420,10 @@ class GameViewModel : ViewModel() {
                 gameMode = mode,
                 aiDifficulty = difficulty,
                 gameState = GameState.GAME_OVER,
-                isVibrationEnabled = keepVibration,
+                isVibrationEnabled = current.isVibrationEnabled,
+                isSoundEnabled = current.isSoundEnabled,
+                isMusicEnabled = current.isMusicEnabled,
+                audioEventCounter = current.audioEventCounter,
                 gameMessage = "Error: Not enough cards to start."
             )
             return
@@ -332,7 +437,10 @@ class GameViewModel : ViewModel() {
             gameMessage = "Player 1, select your card.",
             gameMode = mode,
             aiDifficulty = difficulty,
-            isVibrationEnabled = keepVibration,
+            isVibrationEnabled = current.isVibrationEnabled,
+            isSoundEnabled = current.isSoundEnabled,
+            isMusicEnabled = current.isMusicEnabled,
+            audioEventCounter = current.audioEventCounter,
             isHandRevealedInPvp = false
         )
     }
@@ -368,6 +476,7 @@ class GameViewModel : ViewModel() {
                 it.copy(
                     player1Hand = updatedHand,
                     player1CurrentCard = chosenCard,
+                    pendingHandSelection = null,
                     gameState = nextState,
                     gameMessage = nextMessage,
                     showDamageDisplay = false,
@@ -375,9 +484,12 @@ class GameViewModel : ViewModel() {
                     damageDisplayPlayer = null,
                     reflectedDamageValue = null,
                     isRollingMultiHit = false,
+                    isBrakingMultiHit = false,
                     spinTargetHits = null,
                     rolledMultiHitCount = null,
-                    isHandRevealedInPvp = false
+                    isHandRevealedInPvp = false,
+                    audioEventCounter = it.audioEventCounter + 1,
+                    lastAudioEvent = SfxType.CARD_DEPLOY
                 )
             }
         } else {
@@ -400,6 +512,7 @@ class GameViewModel : ViewModel() {
                 it.copy(
                     player2Hand = updatedHand,
                     player2CurrentCard = chosenCard,
+                    pendingHandSelection = null,
                     gameState = nextState,
                     gameMessage = nextMessage,
                     showDamageDisplay = false,
@@ -407,9 +520,12 @@ class GameViewModel : ViewModel() {
                     damageDisplayPlayer = null,
                     reflectedDamageValue = null,
                     isRollingMultiHit = false,
+                    isBrakingMultiHit = false,
                     spinTargetHits = null,
                     rolledMultiHitCount = null,
-                    isHandRevealedInPvp = false
+                    isHandRevealedInPvp = false,
+                    audioEventCounter = it.audioEventCounter + 1,
+                    lastAudioEvent = SfxType.CARD_DEPLOY
                 )
             }
         }
@@ -439,6 +555,8 @@ class GameViewModel : ViewModel() {
                 player1CurrentCard = if (isP1Turn) updatedAttacker else it.player1CurrentCard,
                 player2CurrentCard = if (isP1Turn) it.player2CurrentCard else updatedAttacker,
                 frozenPlayer = targetFrozenPlayer,
+                audioEventCounter = it.audioEventCounter + 1,
+                lastAudioEvent = SfxType.FREEZE,
                 gameMessage = "❄️ ${attackerCard.name} froze ${defenderCard.name} for 1 round! Choose an attack!"
             )
         }
@@ -472,6 +590,8 @@ class GameViewModel : ViewModel() {
                     player1Graveyard = updatedGraveyard,
                     player1Hand = it.player1Hand + revivedCard,
                     showReviveDialog = false,
+                    audioEventCounter = it.audioEventCounter + 1,
+                    lastAudioEvent = SfxType.REVIVE,
                     gameMessage = "💀 ${attackerCard.name} brought back ${revivedCard.name} to $attackerName's hand! Choose an attack!"
                 )
             } else {
@@ -480,6 +600,8 @@ class GameViewModel : ViewModel() {
                     player2Graveyard = updatedGraveyard,
                     player2Hand = it.player2Hand + revivedCard,
                     showReviveDialog = false,
+                    audioEventCounter = it.audioEventCounter + 1,
+                    lastAudioEvent = SfxType.REVIVE,
                     gameMessage = "💀 ${attackerCard.name} brought back ${revivedCard.name} to $attackerName's hand! Choose an attack!"
                 )
             }
@@ -487,7 +609,7 @@ class GameViewModel : ViewModel() {
     }
 
     fun rollMultiHit(attack: Card.Attack) {
-        val effect = attack.effect as? AttackEffect.RandomMultiHit ?: return
+        if (attack.effect !is AttackEffect.RandomMultiHit) return
         val state = _uiState.value
         if (state.isRollingMultiHit || state.rolledMultiHitCount != null) return
 
@@ -500,47 +622,91 @@ class GameViewModel : ViewModel() {
         val attackerCard = (if (isP1Turn) state.player1CurrentCard else state.player2CurrentCard) ?: return
 
         activeTurnJob?.cancel()
-        activeTurnJob = viewModelScope.launch {
-            runMultiHitRollSequence(
-                attackerName = attackerCard.name,
-                attack = attack,
-                effect = effect,
-                promptToStrike = true
+        _uiState.update {
+            it.copy(
+                isRollingMultiHit = true,
+                isBrakingMultiHit = false,
+                spinTargetHits = null,
+                rolledMultiHitCount = null,
+                gameMessage = "${attackerCard.name} is spinning the Wheel of Fate! Tap STOP to lock your punches!"
             )
         }
     }
 
-    private suspend fun runMultiHitRollSequence(
+    fun stopMultiHitSpin(attack: Card.Attack, currentSliceHits: Int? = null) {
+        val effect = attack.effect as? AttackEffect.RandomMultiHit ?: return
+        val state = _uiState.value
+        if (!state.isRollingMultiHit || state.isBrakingMultiHit || state.rolledMultiHitCount != null) return
+
+        val isP1Turn = state.currentTurn == Player.PLAYER1 && state.gameState == GameState.PLAYER1_TURN
+        val isP2HumanTurn = state.currentTurn == Player.PLAYER2 &&
+            state.gameState == GameState.PLAYER2_TURN &&
+            state.gameMode != GameMode.PLAYER_VS_AI
+        if (!isP1Turn && !isP2HumanTurn) return
+
+        val attackerCard = (if (isP1Turn) state.player1CurrentCard else state.player2CurrentCard) ?: return
+        val finalHits = CombatEngine.resolveStoppedWheelHits(effect, currentSliceHits)
+
+        _uiState.update {
+            it.copy(
+                isBrakingMultiHit = true,
+                spinTargetHits = finalHits,
+                gameMessage = "Wheel slowing down..."
+            )
+        }
+
+        activeTurnJob?.cancel()
+        activeTurnJob = viewModelScope.launch {
+            delay(WHEEL_BRAKE_DURATION_MS)
+            val totalRawDamage = finalHits * attack.damage
+            _uiState.update {
+                it.copy(
+                    isRollingMultiHit = false,
+                    isBrakingMultiHit = false,
+                    spinTargetHits = finalHits,
+                    rolledMultiHitCount = finalHits,
+                    gameMessage = "${attackerCard.name} locked ${finalHits}× punches ($totalRawDamage DMG)! Tap ${attack.name} to strike!"
+                )
+            }
+        }
+    }
+
+    private suspend fun runAiMultiHitRollSequence(
         attackerName: String,
         attack: Card.Attack,
-        effect: AttackEffect.RandomMultiHit,
-        promptToStrike: Boolean
+        effect: AttackEffect.RandomMultiHit
     ): Int {
         val finalHits = Random.nextInt(effect.minHits, effect.maxHits + 1)
         _uiState.update {
             it.copy(
                 isRollingMultiHit = true,
-                spinTargetHits = finalHits,
+                isBrakingMultiHit = false,
+                spinTargetHits = null,
                 rolledMultiHitCount = null,
                 gameMessage = "$attackerName is spinning the Wheel of Fate..."
             )
         }
 
-        delay(WHEEL_SPIN_DURATION_MS)
-
-        val totalRawDamage = finalHits * attack.damage
-        val rollSummary = if (promptToStrike) {
-            "$attackerName spun ${finalHits}× punches ($totalRawDamage DMG)! Tap ${attack.name} to strike!"
-        } else {
-            "$attackerName spun ${finalHits}× punches ($totalRawDamage DMG)!"
-        }
+        delay(WHEEL_AI_FREE_SPIN_MS)
 
         _uiState.update {
             it.copy(
+                isBrakingMultiHit = true,
+                spinTargetHits = finalHits,
+                gameMessage = "$attackerName stops the wheel..."
+            )
+        }
+
+        delay(WHEEL_BRAKE_DURATION_MS)
+
+        val totalRawDamage = finalHits * attack.damage
+        _uiState.update {
+            it.copy(
                 isRollingMultiHit = false,
+                isBrakingMultiHit = false,
                 spinTargetHits = finalHits,
                 rolledMultiHitCount = finalHits,
-                gameMessage = rollSummary
+                gameMessage = "$attackerName spun ${finalHits}× punches ($totalRawDamage DMG)!"
             )
         }
         return finalHits
@@ -574,6 +740,8 @@ class GameViewModel : ViewModel() {
             preRolledHits = if (attack.effect is AttackEffect.RandomMultiHit) state.rolledMultiHitCount else null
         )
 
+        val hitSfx = if (outcome.actualDamage >= 70) SfxType.HIT_HEAVY else SfxType.HIT_LIGHT
+
         _uiState.update {
             it.copy(
                 player1CurrentCard = if (isP1Turn) outcome.updatedAttacker else outcome.updatedDefender,
@@ -585,8 +753,11 @@ class GameViewModel : ViewModel() {
                 showDamageDisplay = true,
                 showReviveDialog = false,
                 isRollingMultiHit = false,
+                isBrakingMultiHit = false,
                 spinTargetHits = null,
                 rolledMultiHitCount = null,
+                audioEventCounter = it.audioEventCounter + 1,
+                lastAudioEvent = hitSfx,
                 gameMessage = outcome.combatMessage
             )
         }
@@ -649,6 +820,8 @@ class GameViewModel : ViewModel() {
                                     player2CurrentCard = aiCard,
                                     player2Graveyard = updatedGraveyard,
                                     player2Hand = it.player2Hand + revived,
+                                    audioEventCounter = it.audioEventCounter + 1,
+                                    lastAudioEvent = SfxType.REVIVE,
                                     gameMessage = "💀 AI's ${aiCard.name} brought back ${revived.name} from the Underworld!"
                                 )
                             }
@@ -676,6 +849,8 @@ class GameViewModel : ViewModel() {
                             it.copy(
                                 player2CurrentCard = aiCard,
                                 frozenPlayer = Player.PLAYER1,
+                                audioEventCounter = it.audioEventCounter + 1,
+                                lastAudioEvent = SfxType.FREEZE,
                                 gameMessage = "❄️ AI's ${aiCard.name} froze ${playerCard.name} for 1 round!"
                             )
                         }
@@ -683,11 +858,10 @@ class GameViewModel : ViewModel() {
                     }
 
                     if (chosenAttack.effect is AttackEffect.RandomMultiHit) {
-                        runMultiHitRollSequence(
+                        runAiMultiHitRollSequence(
                             attackerName = aiCard.name,
                             attack = chosenAttack,
-                            effect = chosenAttack.effect,
-                            promptToStrike = false
+                            effect = chosenAttack.effect
                         )
                         delay(650L)
                     }
@@ -859,15 +1033,26 @@ class GameViewModel : ViewModel() {
         scheduleStateDrivenActions()
     }
 
-    private fun clearDamageIndicators(state: GameUiState): GameUiState = state.copy(
-        showDamageDisplay = false,
-        damageDisplayValue = null,
-        damageDisplayPlayer = null,
-        reflectedDamageValue = null,
-        isRollingMultiHit = false,
-        spinTargetHits = null,
-        rolledMultiHitCount = null
-    )
+    private fun clearDamageIndicators(state: GameUiState): GameUiState {
+        val gameOverSfx = if (state.gameState == GameState.GAME_OVER) {
+            if (state.winnerName == "AI") SfxType.DEFEAT else SfxType.VICTORY
+        } else {
+            null
+        }
+        return state.copy(
+            showDamageDisplay = false,
+            damageDisplayValue = null,
+            damageDisplayPlayer = null,
+            reflectedDamageValue = null,
+            pendingHandSelection = null,
+            isRollingMultiHit = false,
+            isBrakingMultiHit = false,
+            spinTargetHits = null,
+            rolledMultiHitCount = null,
+            audioEventCounter = if (gameOverSfx != null) state.audioEventCounter + 1 else state.audioEventCounter,
+            lastAudioEvent = gameOverSfx ?: state.lastAudioEvent
+        )
+    }
 
     private fun attackerLabel(turn: Player, mode: GameMode?): String = when {
         turn == Player.PLAYER1 -> "Player 1"
@@ -876,6 +1061,7 @@ class GameViewModel : ViewModel() {
     }
 
     companion object {
-        const val WHEEL_SPIN_DURATION_MS = 1600L
+        const val WHEEL_AI_FREE_SPIN_MS = 750L
+        const val WHEEL_BRAKE_DURATION_MS = 820L
     }
 }
