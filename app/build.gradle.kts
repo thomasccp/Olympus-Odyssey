@@ -1,24 +1,39 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+val localProperties = Properties().apply {
+    val localPropertiesFile = rootProject.file("local.properties")
+    if (localPropertiesFile.exists()) {
+        localPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingProp(name: String): String? =
+    localProperties.getProperty(name) ?: System.getenv(name)
+
+val hasReleaseSigning = listOf(
+    "OLYMPUS_ODYSSEY_KEYSTORE_FILE",
+    "OLYMPUS_ODYSSEY_KEYSTORE_PASSWORD",
+    "OLYMPUS_ODYSSEY_KEY_ALIAS",
+    "OLYMPUS_ODYSSEY_KEY_PASSWORD"
+).all { !signingProp(it).isNullOrBlank() }
 
 android {
     namespace = "com.example.greek_card_deck"
     compileSdk = 36
 
     signingConfigs {
-        create("release") {
-            val keystoreFile = project.property("OLYMPUS_ODYSSEY_KEYSTORE_FILE") as String
-            val keystorePassword = project.property("OLYMPUS_ODYSSEY_KEYSTORE_PASSWORD") as String
-            val keyAlias = project.property("OLYMPUS_ODYSSEY_KEY_ALIAS") as String
-            val keyPassword = project.property("OLYMPUS_ODYSSEY_KEY_PASSWORD") as String
-
-            storeFile = file(keystoreFile)
-            storePassword = keystorePassword
-            this.keyAlias = keyAlias
-            this.keyPassword = keyPassword
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(signingProp("OLYMPUS_ODYSSEY_KEYSTORE_FILE")!!)
+                storePassword = signingProp("OLYMPUS_ODYSSEY_KEYSTORE_PASSWORD")
+                keyAlias = signingProp("OLYMPUS_ODYSSEY_KEY_ALIAS")
+                keyPassword = signingProp("OLYMPUS_ODYSSEY_KEY_PASSWORD")
+            }
         }
     }
 
@@ -39,15 +54,14 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-    kotlinOptions {
-        jvmTarget = "11"
     }
     buildFeatures {
         compose = true
