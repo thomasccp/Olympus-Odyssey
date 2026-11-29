@@ -132,6 +132,10 @@ Each match shuffles **2 copies** of every template below (**34 cards total**, **
 - When all four properties are present, `:app:bundleRelease` automatically signs the release Android App Bundle (`.aab`).
 - Remember to increment `versionCode` (monotonically increasing integer required by Google Play) and update `versionName` in `app/build.gradle.kts` before uploading a new release bundle to Play Console.
 
+### 6. iPhone & Web Progressive Web App (`docs/`)
+- A standalone, zero-build-step **iPhone & mobile Progressive Web App (PWA)** lives in `docs/` (`~1.55 MB` total, including all 17 `.webp` card illustrations, `apple-touch-icon.png`, offline Service Worker `sw.js`, Web Audio Greek lyre & SFX synthesizer `audio.js`, `cards.js`, and `app.js`).
+- **GitHub Pages Deployment:** In GitHub repository **Settings → Pages**, set **Source** to **Deploy from a branch** → branch `master` → folder `/docs`. Once enabled, players on iPhone can open `https://thomasccp.github.io/Olympus-Odyssey/` in Safari and tap **Share → Add to Home Screen** for full-screen offline play.
+
 ---
 
 ## Build & Test Commands
