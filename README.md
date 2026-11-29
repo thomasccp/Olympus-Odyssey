@@ -21,7 +21,9 @@
   - 100% original, royalty-free 16-bit PCM audio synthesized on-device (D-Dorian *Temple* lyre loop for menus/museum, E-Phrygian/Dorian *Battle* loop during matches, plus 10 combat/UI SFX).
   - Persistent **Music**, **Sound Effects**, and **Vibrations** toggles in **Settings** (all enabled by default).
 - **Greek Obsidian & Antique Gold UI (Portrait & Landscape)**
-  - Full-bleed key art title screens, phase-aware animated combat herald (`ArenaTopHud`), custom `Canvas` vector emblems, animated vitality bars, and adaptive portrait/landscape layouts.
+  - Full-bleed key art title screens, phase-aware animated combat herald (`ArenaTopHud`), custom `Canvas` vector emblems, animated vitality bars, 3-tab **Olympus Battle Codex** (*How to Play*), and adaptive portrait/landscape layouts.
+- **In-App Feedback & Google Play Reviews**
+  - **Messenger of Hermes (`FeedbackDialog`):** 5-star rating, topic chips, optional device diagnostics, direct Google Play Store listing link, email compose (`mailto:`), and clipboard fallback, plus an automatic 14-day-throttled Google Play In-App Review prompt (`com.google.android.play:review`) after match victories.
 
 ---
 
@@ -34,6 +36,7 @@
 | **Gradle Wrapper** | `9.9.3` (Toolchain JVM `21` via `gradle-daemon-jvm.properties`) |
 | **SDK Levels** | `minSdk = 24`, `targetSdk = 36`, `compileSdk = 37.2` |
 | **UI Toolkit** | Jetpack Compose BOM `2026.11.01`, Material 3, Edge-to-Edge |
+| **Play Integration** | Google Play In-App Review `2.0.2` |
 | **Architecture** | MVVM + Unidirectional Data Flow (`ViewModel` + `StateFlow<GameUiState>`) |
 | **Audio** | Procedural PCM `.wav` synthesis + `MediaPlayer` (looping music) & `SoundPool` (SFX) |
 | **Release Optimization** | R8 full shrinking/optimization (`optimization { enable = true }`) + WebP drawables |
@@ -52,13 +55,15 @@ app/src/
 │   │   ├── model/
 │   │   │   ├── GameModels.kt                # Immutable Card, Attack, AttackEffect, PassiveAbility, SpecialPower, GameState
 │   │   │   └── Deck.kt                      # 17 unique mythic card templates (stats, abilities, lore) & 34-card dealer
+│   │   ├── util/
+│   │   │   └── PlayStoreReviewHelper.kt     # Google Play Store deep link & post-victory Play In-App Review helper
 │   │   └── ui/
 │   │       ├── GameViewModel.kt             # GameUiState, turn/match state machine, CombatEngine & AI heuristics
 │   │       ├── components/
 │   │       │   ├── MythicUiComponents.kt    # Shared Obsidian & Gold tokens, ArenaTopHud, CombatActionBanner, vector icons
 │   │       │   └── CardComponents.kt        # PlayerArea, MultiHitSpinWheel, DamageBurst, Hand/Arena inspection overlays
 │   │       ├── screens/
-│   │       │   ├── MenuScreens.kt           # MainMenuScreen, DifficultySelectionScreen, GameOverScreen, dialogs & Previews
+│   │       │   ├── MenuScreens.kt           # MainMenuScreen, DifficultySelectionScreen, GameOverScreen, Codex/Feedback dialogs
 │   │       │   └── MuseumScreen.kt          # Pantheon Museum adaptive card grid & mythology lore reader
 │   │       └── theme/
 │   │           ├── Color.kt / Type.kt / Theme.kt

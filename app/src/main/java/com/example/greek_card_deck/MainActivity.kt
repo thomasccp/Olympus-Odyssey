@@ -53,6 +53,7 @@ import com.example.greek_card_deck.ui.components.LocalVibrationEnabled
 import com.example.greek_card_deck.ui.components.PlayerArea
 import com.example.greek_card_deck.ui.screens.DifficultySelectionScreen
 import com.example.greek_card_deck.ui.screens.ExitMatchConfirmDialog
+import com.example.greek_card_deck.ui.screens.FeedbackDialog
 import com.example.greek_card_deck.ui.screens.GameOverScreen
 import com.example.greek_card_deck.ui.screens.GraveyardReviveDialog
 import com.example.greek_card_deck.ui.screens.HelpDialog
@@ -60,6 +61,8 @@ import com.example.greek_card_deck.ui.screens.MainMenuScreen
 import com.example.greek_card_deck.ui.screens.MuseumScreen
 import com.example.greek_card_deck.ui.screens.SettingsDialog
 import com.example.greek_card_deck.ui.theme.GreekCardDeckTheme
+import com.example.greek_card_deck.util.recordVictoryAndMaybePromptReview
+import kotlinx.coroutines.delay
 
 private const val PREFS_NAME = "olympus_odyssey_prefs"
 private const val KEY_VIBRATION_ENABLED = "vibration_enabled"
@@ -129,6 +132,17 @@ fun CardGameScreen(
         }
     }
 
+    LaunchedEffect(state.gameState, state.winnerName) {
+        val isHumanVictory = state.gameState == GameState.GAME_OVER &&
+            state.winnerName.isNotEmpty() &&
+            state.winnerName != "AI" &&
+            state.winnerName != "No one"
+        if (isHumanVictory) {
+            delay(1200L)
+            recordVictoryAndMaybePromptReview(context, prefs)
+        }
+    }
+
     BackHandler(
         enabled = state.pendingSelectionCard != null ||
             state.inspectedCard != null ||
@@ -173,7 +187,18 @@ fun CardGameScreen(
                     prefs.edit { putBoolean(KEY_VIBRATION_ENABLED, enabled) }
                     gameViewModel.setVibrationEnabled(enabled)
                 },
+                onOpenFeedback = {
+                    audioManager.playSfx(SfxType.TAP)
+                    gameViewModel.setShowSettingsDialog(false)
+                    gameViewModel.setShowFeedbackDialog(true)
+                },
                 onDismiss = { gameViewModel.setShowSettingsDialog(false) }
+            )
+        }
+
+        if (state.showFeedbackDialog) {
+            FeedbackDialog(
+                onDismiss = { gameViewModel.setShowFeedbackDialog(false) }
             )
         }
 
@@ -211,6 +236,7 @@ fun CardGameScreen(
                                 onOpenMuseum = { gameViewModel.openMuseum() },
                                 onShowHelp = { gameViewModel.setShowHelpDialog(true) },
                                 onShowSettings = { gameViewModel.setShowSettingsDialog(true) },
+                                onShowFeedback = { gameViewModel.setShowFeedbackDialog(true) },
                                 contentPadding = innerPadding
                             )
                         }

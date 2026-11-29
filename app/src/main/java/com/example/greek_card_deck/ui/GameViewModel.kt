@@ -51,6 +51,7 @@ data class GameUiState(
     val showDamageDisplay: Boolean = false,
     val showHelpDialog: Boolean = false,
     val showSettingsDialog: Boolean = false,
+    val showFeedbackDialog: Boolean = false,
     val showReviveDialog: Boolean = false,
     val showExitConfirmDialog: Boolean = false,
     val isVibrationEnabled: Boolean = true,
@@ -284,6 +285,10 @@ class GameViewModel : ViewModel() {
 
     fun setShowSettingsDialog(show: Boolean) {
         _uiState.update { it.copy(showSettingsDialog = show) }
+    }
+
+    fun setShowFeedbackDialog(show: Boolean) {
+        _uiState.update { it.copy(showFeedbackDialog = show) }
     }
 
     fun setVibrationEnabled(enabled: Boolean) {
