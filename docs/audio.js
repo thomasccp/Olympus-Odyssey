@@ -57,7 +57,26 @@ class GameAudioEngine {
     this.lastStepWallMs = 0;
     this.lastStepCtxTime = null;
 
-    const onUserGesture = () => this.unlockFromGesture();
+    this.supportsNativeVibrate =
+      typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+    this.isIosTouch =
+      !this.supportsNativeVibrate &&
+      typeof navigator !== 'undefined' &&
+      (/iPhone|iPod|iPad/i.test(navigator.userAgent || '') ||
+        (/Macintosh/i.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1));
+    this.lastIosSwitchHapticMs = 0;
+
+    this.ensureIosHapticSwitchDom();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => this.ensureIosHapticSwitchDom(), {
+        once: true
+      });
+    }
+
+    const onUserGesture = (e) => {
+      if (e && e.isTrusted === false) return;
+      this.unlockFromGesture();
+    };
     // Strictly bind to media-activating user gestures (touchend, pointerup, click, keydown)
     window.addEventListener('touchend', onUserGesture, { passive: true, capture: true });
     window.addEventListener('pointerup', onUserGesture, { passive: true, capture: true });
@@ -327,11 +346,44 @@ class GameAudioEngine {
     }
   }
 
+  ensureIosHapticSwitchDom() {
+    if (!document.body || document.getElementById('ios-haptic-switch')) return;
+    const sw = document.createElement('input');
+    sw.id = 'ios-haptic-switch';
+    sw.type = 'checkbox';
+    sw.setAttribute('switch', '');
+    sw.setAttribute('aria-hidden', 'true');
+    sw.tabIndex = -1;
+    sw.className = 'ios-haptic-hidden';
+    sw.addEventListener('click', (e) => e.stopPropagation());
+    sw.addEventListener('change', () => {
+      this.lastIosSwitchHapticMs = Date.now();
+    });
+
+    const lbl = document.createElement('label');
+    lbl.id = 'ios-haptic-label';
+    lbl.htmlFor = 'ios-haptic-switch';
+    lbl.setAttribute('aria-hidden', 'true');
+    lbl.className = 'ios-haptic-hidden';
+
+    document.body.appendChild(sw);
+    document.body.appendChild(lbl);
+  }
+
+  shouldUseIosSwitchOverlay() {
+    if (!this.vibrationEnabled || !this.isIosTouch) return false;
+    this.ensureIosHapticSwitchDom();
+    return true;
+  }
+
   vibrate(pattern) {
     if (!this.vibrationEnabled) return;
     try {
-      if (navigator.vibrate) {
+      if (this.supportsNativeVibrate) {
         navigator.vibrate(pattern);
+      } else if (this.isIosTouch && Date.now() - this.lastIosSwitchHapticMs > 80) {
+        const lbl = document.getElementById('ios-haptic-label');
+        if (lbl) lbl.click();
       }
     } catch (_) {}
   }

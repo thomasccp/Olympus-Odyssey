@@ -817,10 +817,16 @@
 
       bodyHtml = `
         <div class="active-battle-row">
-          <button type="button" class="active-card-frame ${isFrozen ? 'frozen' : ''} ${dmgAmt != null ? 'hit-shake' : ''}" data-action="inspect-active" data-player="${player}">
+          <button type="button" class="active-card-frame ${isFrozen ? 'frozen' : ''} ${dmgAmt != null && dmgAmt > 0 ? 'hit-shake' : ''}" data-action="inspect-active" data-player="${player}">
             <img src="${esc(card.image)}" alt="${esc(card.name)}" />
             ${isFrozen ? `<div class="frozen-badge">❄️ FROZEN</div>` : ''}
-            ${dmgAmt != null ? `<div class="damage-burst"><span>-${dmgAmt}</span></div>` : ''}
+            ${
+              dmgAmt != null
+                ? dmgAmt === 0
+                  ? `<div class="damage-burst blocked"><span>🛡 0 BLOCKED</span></div>`
+                  : `<div class="damage-burst"><span>-${dmgAmt}</span></div>`
+                : ''
+            }
           </button>
           <div class="active-stats-col">
             <div class="champ-name-row">
@@ -1098,8 +1104,8 @@
             </div>
             <div class="toggle-row">
               <div>
-                <div style="font-size:13.5px;font-weight:700;">Vibrations</div>
-                <div style="font-size:11px;color:var(--muted-gold);">Haptic feedback where supported</div>
+                <div style="font-size:13.5px;font-weight:700;">Vibrations / Haptics</div>
+                <div style="font-size:11px;color:var(--muted-gold);">Taptic tap feedback (iPhone iOS 18+) &amp; combat vibration</div>
               </div>
               <button type="button" class="switch-btn ${state.vibrationEnabled ? 'on' : ''}" data-action="toggle-vibe"><span class="switch-knob"></span></button>
             </div>
@@ -1403,6 +1409,25 @@
       : '';
 
     root.innerHTML = screenHtml + renderModals() + toastHtml;
+
+    if (window.GameAudio.shouldUseIosSwitchOverlay && window.GameAudio.shouldUseIosSwitchOverlay()) {
+      root.querySelectorAll('button[data-action]').forEach((btn) => {
+        const act = btn.getAttribute('data-action');
+        if (
+          act === 'stop-wheel' ||
+          act === 'send-email-feedback' ||
+          act === 'copy-feedback' ||
+          act === 'share-victory'
+        ) {
+          return;
+        }
+        const lbl = document.createElement('label');
+        lbl.htmlFor = 'ios-haptic-switch';
+        lbl.className = 'ios-haptic-overlay';
+        lbl.setAttribute('aria-hidden', 'true');
+        btn.appendChild(lbl);
+      });
+    }
 
     if (state.isRollingMultiHit) {
       drawWheelCanvas();
@@ -1709,10 +1734,18 @@
       }
     });
 
-    // Primary delegated click handler on #app (all interactive items are native <button> elements)
+    // Primary delegated click handler on #app
     appRoot.addEventListener('click', (e) => {
       const el = resolveActionElement(e);
-      if (el) {
+      if (!el) return;
+      // If tap landed on an iOS haptic <label> overlay, let the click finish dispatching
+      // so WebKit activates #ios-haptic-switch (Taptic Engine) before render() updates #app.
+      if (
+        e.target instanceof Element &&
+        e.target.classList.contains('ios-haptic-overlay')
+      ) {
+        queueMicrotask(() => dispatchAction(el));
+      } else {
         dispatchAction(el);
       }
     });
