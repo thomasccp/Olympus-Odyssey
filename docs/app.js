@@ -1808,13 +1808,12 @@
 
     let fallbackPx = 0;
     if (standalone && isPortrait) {
-      const shield = document.getElementById('status-bar-shield');
-      const reportedSafeTop = shield
-        ? parseFloat(window.getComputedStyle(shield).paddingTop) || 0
+      const probe = document.getElementById('ios-haptic-switch');
+      const reportedSafeTop = probe
+        ? parseFloat(window.getComputedStyle(probe).paddingTop) || 0
         : 0;
       const screenH = Math.max(window.screen?.height || 0, window.screen?.width || 0);
-      // On iOS 26/27 standalone PWAs (or cached black-translucent Home Screen apps),
-      // the viewport spans behind the status bar even if env(safe-area-inset-top) reports 0px.
+      // On iOS 26/27 standalone PWAs, the viewport spans behind the status bar even if env(safe-area-inset-top) reports 0px.
       const coversFullScreen = screenH > 0 && Math.abs(screenH - window.innerHeight) <= 20;
       if (reportedSafeTop < 20 && coversFullScreen) {
         fallbackPx = screenH >= 800 ? 59 : 22;

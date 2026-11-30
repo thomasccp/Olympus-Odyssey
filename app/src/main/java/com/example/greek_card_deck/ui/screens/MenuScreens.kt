@@ -1414,7 +1414,7 @@ fun FeedbackDialog(
             if (includeDeviceInfo) {
                 val appVersion = runCatching {
                     context.packageManager.getPackageInfo(context.packageName, 0).versionName
-                }.getOrNull() ?: "1.2.1"
+                }.getOrNull() ?: "1.1.0"
                 appendLine()
                 appendLine("--- Diagnostics ---")
                 appendLine("App: Olympus Odyssey v$appVersion")

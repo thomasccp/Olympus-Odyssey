@@ -14,7 +14,7 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --ios-top-fallback: 0px;
   --top-bar-reserve: max(var(--safe-top), var(--ios-top-fallback));
-  --app-top-offset: var(--top-bar-reserve);
+  --ui-top-pad: max(14px, var(--top-bar-reserve));
 }
 
 * {
@@ -42,6 +42,7 @@ button[data-action]:not(.ios-install-pill) {
   left: -200px;
   width: 1px;
   height: 1px;
+  padding-top: env(safe-area-inset-top, 0px);
   opacity: 0;
   pointer-events: none;
 }
@@ -87,14 +88,9 @@ body {
   overscroll-behavior: none;
 }
 
-.status-bar-shield {
-  display: none;
-  padding-top: env(safe-area-inset-top, 0px);
-}
-
 #app {
   position: fixed;
-  top: var(--app-top-offset);
+  top: 0;
   right: 0;
   bottom: 0;
   left: 0;
@@ -105,19 +101,7 @@ body {
 @supports (-webkit-touch-callout: none) {
   @media (orientation: portrait) {
     :root {
-      --app-top-offset: max(var(--top-bar-reserve), 12px);
-    }
-
-    .status-bar-shield {
-      display: block;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: var(--app-top-offset);
-      background-color: #080604;
-      pointer-events: none;
-      z-index: 80;
+      --ui-top-pad: max(38px, calc(var(--top-bar-reserve) + 26px));
     }
   }
 }
@@ -173,7 +157,7 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding-top: 12px;
+  padding-top: var(--ui-top-pad);
   padding-bottom: max(12px, var(--safe-bottom));
   padding-left: max(12px, var(--safe-left));
   padding-right: max(12px, var(--safe-right));
@@ -193,7 +177,7 @@ body {
 
 .ios-install-pill {
   position: absolute;
-  top: 14px;
+  top: var(--ui-top-pad);
   right: max(14px, var(--safe-right));
   z-index: 5;
   background: rgba(20, 15, 10, 0.88);
@@ -877,7 +861,7 @@ body {
 /* Modals & Overlays */
 .modal-backdrop {
   position: fixed;
-  top: var(--app-top-offset);
+  top: 0;
   right: 0;
   bottom: 0;
   left: 0;
@@ -888,7 +872,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px max(14px, var(--safe-right)) max(14px, var(--safe-bottom))
+  padding: calc(var(--ui-top-pad) + 8px) max(14px, var(--safe-right)) max(14px, var(--safe-bottom))
     max(14px, var(--safe-left));
   cursor: pointer;
 }
@@ -896,8 +880,8 @@ body {
 .modal-card {
   width: 100%;
   max-width: 430px;
-  max-height: calc(100vh - 28px - var(--app-top-offset) - var(--safe-bottom));
-  max-height: calc(100dvh - 28px - var(--app-top-offset) - var(--safe-bottom));
+  max-height: calc(100vh - 22px - var(--ui-top-pad) - var(--safe-bottom));
+  max-height: calc(100dvh - 22px - var(--ui-top-pad) - var(--safe-bottom));
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: linear-gradient(180deg, rgba(34, 26, 17, 0.98), rgba(18, 14, 9, 0.99));
@@ -1224,8 +1208,12 @@ body {
 }
 
 @media (orientation: landscape) and (max-height: 640px) {
+  :root {
+    --ui-top-pad: max(8px, var(--safe-top));
+  }
+
   .screen-layer {
-    padding-top: 6px;
+    padding-top: var(--ui-top-pad);
     padding-bottom: max(8px, var(--safe-bottom));
     overflow-y: auto;
   }
@@ -1265,13 +1253,13 @@ body {
   }
 
   .modal-backdrop {
-    padding: 8px max(14px, var(--safe-right)) max(8px, var(--safe-bottom))
+    padding: max(8px, var(--safe-top)) max(14px, var(--safe-right)) max(8px, var(--safe-bottom))
       max(14px, var(--safe-left));
   }
 
   .modal-card {
-    max-height: calc(100vh - 16px - var(--app-top-offset) - var(--safe-bottom));
-    max-height: calc(100dvh - 16px - var(--app-top-offset) - var(--safe-bottom));
+    max-height: calc(100vh - 16px - var(--safe-top) - var(--safe-bottom));
+    max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
     padding: 12px 16px;
     gap: 8px;
   }
