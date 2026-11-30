@@ -12,6 +12,16 @@
     content="Olympus Odyssey — Command 17 Greek Mythology Gods, Heroes & Monsters in Turn-Based Card Battles."
   />
 
+  <!-- Open Graph / Facebook link preview -->
+  <meta property="og:title" content="Olympus Odyssey — Greek Mythology Card Battler" />
+  <meta property="og:description" content="Command 17 Olympian Gods, Heroes & Monsters. Play free in your browser — no download." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://www.thomaschau.uk/Olympus-Odyssey/" />
+  <meta property="og:image" content="https://www.thomaschau.uk/Olympus-Odyssey/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+
   <!-- iPhone / iOS Standalone Home Screen App Meta Tags -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -48,5 +58,68 @@
       });
     }
   </script>
+
+<!-- iOS "Add to Home Screen" helper for Olympus Odyssey — v2.
+     Shows a small dismissible banner only on iOS Safari (or Facebook/
+     Instagram in-app browser) when the app is NOT already launched
+     from the Home Screen. -->
+<style>
+  #oo-install-banner {
+    position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+    z-index: 9999; display: none;
+    background: #171208; color: #f5ead6;
+    border: 1px solid #6b5322; border-radius: 14px;
+    padding: 12px 14px; font-family: -apple-system, system-ui, sans-serif;
+    font-size: 14px; line-height: 1.45;
+    box-shadow: 0 8px 28px rgba(0,0,0,.55);
+  }
+  #oo-install-banner .oo-row { display: flex; align-items: flex-start; gap: 10px; }
+  #oo-install-banner .oo-icon {
+    flex: 0 0 auto; width: 36px; height: 36px; border-radius: 9px;
+    background: #c9a227; color: #171208;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 700;
+  }
+  #oo-install-banner b { color: #ffd75e; }
+  #oo-install-banner .oo-share { display: inline-block; vertical-align: -3px; width: 17px; height: 17px; }
+  #oo-install-banner .oo-close {
+    flex: 0 0 auto; background: none; border: none; color: #b8a888;
+    font-size: 20px; line-height: 1; padding: 2px 4px; cursor: pointer;
+  }
+</style>
+
+<div id="oo-install-banner" role="dialog" aria-label="Add to Home Screen">
+  <div class="oo-row">
+    <div class="oo-icon">Ω</div>
+    <div id="oo-install-text"></div>
+    <button class="oo-close" aria-label="Dismiss" onclick="document.getElementById('oo-install-banner').style.display='none';localStorage.setItem('oo-install-dismissed','1')">&times;</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var ua = navigator.userAgent || '';
+  var isIOS = /iP(hone|od|ad)/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var inStandalone = window.navigator.standalone === true ||
+    window.matchMedia('(display-mode: standalone)').matches;
+  var dismissed = localStorage.getItem('oo-install-dismissed') === '1';
+  if (!isIOS || inStandalone || dismissed) return;
+
+  var shareSvg = '<svg class="oo-share" viewBox="0 0 24 24" fill="none" stroke="#ffd75e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
+  var text = document.getElementById('oo-install-text');
+  var inAppBrowser = /FBAN|FBAV|Instagram|Line\/|KAKAOTALK|Twitter|TikTok/.test(ua);
+
+  if (inAppBrowser) {
+    text.innerHTML = '<b>Add Olympus Odyssey to your Home Screen</b><br>' +
+      'You are in Facebook&rsquo;s browser &mdash; tap <b>&bull;&bull;&bull;</b> at the bottom, ' +
+      'then <b>Open in Safari</b>, then ' + shareSvg + ' <b>Share</b> &rarr; <b>Add to Home Screen</b>.';
+  } else {
+    text.innerHTML = '<b>Add Olympus Odyssey to your Home Screen</b><br>' +
+      'Tap ' + shareSvg + ' <b>Share</b> in Safari, then <b>Add to Home Screen</b>.';
+  }
+  document.getElementById('oo-install-banner').style.display = 'block';
+})();
+</script>
 </body>
 </html>
