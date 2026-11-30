@@ -1,6 +1,6 @@
 # Olympus Odyssey
 
-**Olympus Odyssey** (`com.liquid922.olympusodyssey`) is an Android turn-based Greek mythology card battler built with Kotlin and Jetpack Compose. Players summon Olympian gods, demigod heroes, and primeval monsters from a 34-card shuffled deck (17 unique mythic figures × 2 copies), trading tactical strikes, passive wards, and divine special powers until one side's pantheon stands victorious.
+**Olympus Odyssey** (`com.liquid922.olympusodyssey`) is a turn-based Greek mythology card battler built natively for **Android** with Kotlin and Jetpack Compose, alongside a zero-build **iPhone & Mobile Progressive Web App (PWA)** in `docs/` ([Play on iPhone / Web](https://thomasccp.github.io/Olympus-Odyssey/)). Players summon Olympian gods, demigod heroes, and primeval monsters from a 34-card shuffled deck (17 unique mythic figures × 2 copies), trading tactical strikes, passive wards, and divine special powers until one side's pantheon stands victorious.
 
 ---
 
@@ -24,6 +24,8 @@
   - Full-bleed key art title screens, phase-aware animated combat herald (`ArenaTopHud`), custom `Canvas` vector emblems, animated vitality bars, 3-tab **Olympus Battle Codex** (*How to Play*), and adaptive portrait/landscape layouts.
 - **In-App Feedback & Google Play Reviews**
   - **Messenger of Hermes (`FeedbackDialog`):** 5-star rating, topic chips, optional device diagnostics, direct Google Play Store listing link, email compose (`mailto:`), and clipboard fallback, plus an automatic 14-day-throttled Google Play In-App Review prompt (`com.google.android.play:review`) after match victories.
+- **iPhone & Mobile Progressive Web App (`docs/`)**
+  - Full feature parity on iOS Safari and iPhone Home Screen standalone mode (`Add to Home Screen`), including all 17 WebP cards, Easy/Normal/Hard AI, 2-Player pass-and-play shielding, Canvas *Wheel of Fate*, Pantheon Museum, 3-tab Battle Codex, Web Audio Greek lyre & combat SFX synthesis, and offline Service Worker caching.
 
 ---
 
@@ -36,9 +38,10 @@
 | **Gradle Wrapper** | `9.9.3` (Toolchain JVM `21` via `gradle-daemon-jvm.properties`) |
 | **SDK Levels** | `minSdk = 24`, `targetSdk = 36`, `compileSdk = 37.2` |
 | **UI Toolkit** | Jetpack Compose BOM `2026.11.01`, Material 3, Edge-to-Edge |
-| **Play Integration** | Google Play In-App Review `2.0.2` |
+| **Play Integration** | Google Play In-App Review `2.0.2` (`com.google.android.play:review`) |
 | **Architecture** | MVVM + Unidirectional Data Flow (`ViewModel` + `StateFlow<GameUiState>`) |
-| **Audio** | Procedural PCM `.wav` synthesis + `MediaPlayer` (looping music) & `SoundPool` (SFX) |
+| **Android Audio** | Procedural PCM `.wav` synthesis + `MediaPlayer` (looping music) & `SoundPool` (SFX) |
+| **iPhone / Web PWA** | Vanilla ES6 JS, HTML5 Canvas, Web Audio API (`DynamicsCompressorNode`), Service Worker (`v2`) |
 | **Release Optimization** | R8 full shrinking/optimization (`optimization { enable = true }`) + WebP drawables |
 
 ---
@@ -46,32 +49,41 @@
 ## Project Structure
 
 ```text
-app/src/
-├── main/
-│   ├── java/com/example/greek_card_deck/
-│   │   ├── MainActivity.kt                  # Edge-to-edge host, lifecycle audio/prefs wiring, BackHandler routing
-│   │   ├── audio/
-│   │   │   └── GameAudioManager.kt          # Procedural Greek lyre & SFX WAV synthesizer, MediaPlayer + SoundPool
-│   │   ├── model/
-│   │   │   ├── GameModels.kt                # Immutable Card, Attack, AttackEffect, PassiveAbility, SpecialPower, GameState
-│   │   │   └── Deck.kt                      # 17 unique mythic card templates (stats, abilities, lore) & 34-card dealer
-│   │   ├── util/
-│   │   │   └── PlayStoreReviewHelper.kt     # Google Play Store deep link & post-victory Play In-App Review helper
-│   │   └── ui/
-│   │       ├── GameViewModel.kt             # GameUiState, turn/match state machine, CombatEngine & AI heuristics
-│   │       ├── components/
-│   │       │   ├── MythicUiComponents.kt    # Shared Obsidian & Gold tokens, ArenaTopHud, CombatActionBanner, vector icons
-│   │       │   └── CardComponents.kt        # PlayerArea, MultiHitSpinWheel, DamageBurst, Hand/Arena inspection overlays
-│   │       ├── screens/
-│   │       │   ├── MenuScreens.kt           # MainMenuScreen, DifficultySelectionScreen, GameOverScreen, Codex/Feedback dialogs
-│   │       │   └── MuseumScreen.kt          # Pantheon Museum adaptive card grid & mythology lore reader
-│   │       └── theme/
-│   │           ├── Color.kt / Type.kt / Theme.kt
-│   └── res/
-│       └── drawable/                        # Optimized .webp card art, title_image.webp, and game_background.webp
-└── test/
-    └── java/com/example/greek_card_deck/
-        └── ExampleUnitTest.kt               # JVM unit tests for Deck, CombatEngine, AI, Museum, Hand Preview & Spin Wheel
+├── app/src/
+│   ├── main/
+│   │   ├── java/com/example/greek_card_deck/
+│   │   │   ├── MainActivity.kt                  # Edge-to-edge host, lifecycle audio/prefs wiring, BackHandler routing
+│   │   │   ├── audio/
+│   │   │   │   └── GameAudioManager.kt          # Procedural Greek lyre & SFX WAV synthesizer, MediaPlayer + SoundPool
+│   │   │   ├── model/
+│   │   │   │   ├── GameModels.kt                # Immutable Card, Attack, AttackEffect, PassiveAbility, SpecialPower, GameState
+│   │   │   │   └── Deck.kt                      # 17 unique mythic card templates (stats, abilities, lore) & 34-card dealer
+│   │   │   ├── util/
+│   │   │   │   └── PlayStoreReviewHelper.kt     # Google Play Store deep link & post-victory Play In-App Review helper
+│   │   │   └── ui/
+│   │   │       ├── GameViewModel.kt             # GameUiState, turn/match state machine, CombatEngine & AI heuristics
+│   │   │       ├── components/
+│   │   │       │   ├── MythicUiComponents.kt    # Shared Obsidian & Gold tokens, ArenaTopHud, CombatActionBanner, vector icons
+│   │   │       │   └── CardComponents.kt        # PlayerArea, MultiHitSpinWheel, DamageBurst, Hand/Arena inspection overlays
+│   │   │       ├── screens/
+│   │   │       │   ├── MenuScreens.kt           # MainMenuScreen, DifficultySelectionScreen, GameOverScreen, Codex/Feedback dialogs
+│   │   │       │   └── MuseumScreen.kt          # Pantheon Museum adaptive card grid & mythology lore reader
+│   │   │       └── theme/
+│   │   │           ├── Color.kt / Type.kt / Theme.kt
+│   │   └── res/
+│   │       └── drawable/                        # Optimized .webp card art, title_image.webp, and game_background.webp
+│   └── test/
+│       └── java/com/example/greek_card_deck/
+│           └── ExampleUnitTest.kt               # JVM unit tests for Deck, CombatEngine, AI, Museum, Hand Preview & Spin Wheel
+└── docs/                                        # iPhone & Mobile Progressive Web App (GitHub Pages root)
+    ├── index.html                               # iOS standalone meta tags, viewport-fit=cover & Service Worker bootstrap
+    ├── manifest.webmanifest                     # Standalone PWA manifest & icon declarations
+    ├── sw.js                                    # Network-first code + cache-first artwork offline Service Worker (v2)
+    ├── styles.css                               # Obsidian & Antique Gold responsive UI + iOS safe-area insets
+    ├── audio.js                                 # iOS-hardened Web Audio Greek lyre & combat SFX synthesizer
+    ├── cards.js                                 # 17 card templates, 34-card dealer, CombatEngine & Easy/Normal/Hard AI
+    ├── app.js                                   # State machine, Canvas Wheel of Fate, Museum, Codex, Settings & Feedback
+    └── assets/                                  # 21 .webp art files + apple-touch-icon.png (180x180), icon-192/512.png
 ```
 
 ---
@@ -130,11 +142,20 @@ Each match shuffles **2 copies** of every template below (**34 cards total**, **
   OLYMPUS_ODYSSEY_KEY_PASSWORD=your_key_password
   ```
 - When all four properties are present, `:app:bundleRelease` automatically signs the release Android App Bundle (`.aab`).
-- Remember to increment `versionCode` (monotonically increasing integer required by Google Play) and update `versionName` in `app/build.gradle.kts` before uploading a new release bundle to Play Console.
+- **R8 & Play Review Dependency:** Keep the base `com.google.android.play:review:2.0.2` artifact rather than `review-ktx:2.0.2` (`review-ktx` references compile-only `com.google.android.gms.common.annotation.NoNullnessRewrite`, which fails R8 full shrinking under AGP `9.5+`).
+- Increment `versionCode` (monotonically increasing integer required by Google Play) and update `versionName` in `app/build.gradle.kts` before uploading a new release bundle to Play Console.
 
 ### 6. iPhone & Web Progressive Web App (`docs/`)
 - A standalone, zero-build-step **iPhone & mobile Progressive Web App (PWA)** lives in `docs/` (`~1.55 MB` total, including all 17 `.webp` card illustrations, `apple-touch-icon.png`, offline Service Worker `sw.js`, Web Audio Greek lyre & SFX synthesizer `audio.js`, `cards.js`, and `app.js`).
-- **GitHub Pages Deployment:** In GitHub repository **Settings → Pages**, set **Source** to **Deploy from a branch** → branch `master` → folder `/docs`. Once enabled, players on iPhone can open `https://thomasccp.github.io/Olympus-Odyssey/` in Safari and tap **Share → Add to Home Screen** for full-screen offline play.
+- **iOS Safari Touch & Modal Event Delegation (`app.js`, `styles.css`):**
+  - All interactive `[data-action]` controls are rendered as native `<button type="button">` elements with `touch-action: manipulation` so iOS WebKit dispatches tap `click` events reliably without 300 ms delay.
+  - Modal cards must **not** call `event.stopPropagation()` inline (which blocks delegated clicks on buttons inside modals); instead, `resolveActionElement()` ignores `.modal-backdrop` clicks unless `event.target === el`.
+  - `#app` uses `position: fixed; inset: 0` for consistent full-screen sizing across all iOS Safari versions, and form inputs use `font-size: 16px` to prevent Safari auto-zoom on focus.
+- **iOS Web Audio & Silent-Switch Support (`audio.js`):**
+  - iOS WebKit requires `touchend` or `click` (not `touchstart`/`pointerdown`) to resume `AudioContext`. `GameAudioEngine` unlocks on `touchend` / `click` and inside `dispatchAction()`, waits for `ctx.resume()` before scheduling notes, sets `navigator.audioSession.type = 'playback'` (iOS 17+) alongside a generated 16-bit PCM silent WAV `<audio>` fallback (iOS 15/16) so audio plays even when the iPhone hardware Ring/Silent switch is on Silent, and tracks `loopTrack` so taps never restart the running background melody.
+- **Cache Versioning (`sw.js`, `index.html`):**
+  - `sw.js` uses **network-first** caching (falling back to cache offline) for HTML/CSS/JS/manifest and **cache-first** for static `.webp`/`.png` artwork. Whenever files in `docs/` are updated, increment `?v=<N>` in `index.html` and `PRECACHE_URLS` / `CACHE_NAME` (`olympus-odyssey-pwa-v<N>`) in `sw.js` so installed Home Screen apps refresh cleanly.
+- **GitHub Pages Deployment:** In GitHub repository **Settings → Pages**, set **Source** to **Deploy from a branch** → branch `master` → folder `/docs`. Players on iPhone can open `https://thomasccp.github.io/Olympus-Odyssey/` in Safari and tap **Share → Add to Home Screen** for full-screen offline play.
 
 ---
 
