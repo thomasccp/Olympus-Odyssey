@@ -1,5 +1,6 @@
 // Procedural Ancient Greek Lyre & Combat SFX Synthesizer (Web Audio API)
-// Hardened for iPhone Safari & iOS Home Screen PWA (touchend/click activation + playback session).
+// Hardened for iPhone Safari & iOS Home Screen PWA, including full recovery after
+// long app switches, lock-screen sleep, and AVAudioSession interruptions.
 
 // Build a canonical 16-byte PCM silent WAV (40ms @ 8kHz mono) to promote iOS AVAudioSession to Playback
 function createSilentWavDataUri() {
@@ -37,74 +38,199 @@ class GameAudioEngine {
     this.ctx = null;
     this.masterGain = null;
     this.compressor = null;
+    this.silentAudioEl = null;
+
     this.musicEnabled = true;
     this.soundEnabled = true;
     this.vibrationEnabled = true;
     this.currentTrack = 'temple'; // 'temple' | 'battle'
-    this.isForeground = true;
+    this.isForeground = document.visibilityState !== 'hidden';
+
     this.loopTimer = null;
+    this.loopTrack = null;
     this.stepIndex = 0;
+
     this.mediaChannelUnlocked = false;
+    this.needsSessionReset = false;
+    this.needsContextRebuild = false;
+    this.lastRebuildMs = 0;
+    this.lastStepWallMs = 0;
+    this.lastStepCtxTime = null;
 
     const onUserGesture = () => this.unlockFromGesture();
-    // iOS Safari requires touchend / click / keydown (NOT just touchstart/pointerdown) to resume Web Audio
+    // Strictly bind to media-activating user gestures (touchend, pointerup, click, keydown)
     window.addEventListener('touchend', onUserGesture, { passive: true, capture: true });
-    window.addEventListener('click', onUserGesture, { passive: true, capture: true });
     window.addEventListener('pointerup', onUserGesture, { passive: true, capture: true });
+    window.addEventListener('click', onUserGesture, { passive: true, capture: true });
     window.addEventListener('keydown', onUserGesture, { passive: true, capture: true });
 
     document.addEventListener('visibilitychange', () => {
-      this.isForeground = document.visibilityState === 'visible';
-      if (this.isForeground) {
-        this.ensureRunningContext();
+      if (document.visibilityState === 'hidden') {
+        this.handleEnterBackground();
+      } else {
+        this.handleReturnForeground();
       }
-      this.syncMusicLoop();
+    });
+
+    window.addEventListener('pagehide', () => this.handleEnterBackground());
+    window.addEventListener('pageshow', () => this.handleReturnForeground());
+
+    window.addEventListener('blur', () => {
+      // App switcher, Siri, notification shade, or split-screen interruption
+      this.needsSessionReset = true;
+      this.needsContextRebuild = true;
+    });
+
+    window.addEventListener('focus', () => {
+      if (document.visibilityState !== 'hidden') {
+        this.handleReturnForeground();
+      }
     });
   }
 
-  configureIosAudioSession() {
-    // iOS 17+ Safari: allow Web Audio to play even when iPhone Ring/Silent switch is on Silent
+  handleEnterBackground() {
+    this.isForeground = false;
+    this.mediaChannelUnlocked = false;
+    this.needsSessionReset = true;
+    this.needsContextRebuild = true;
+    this.stopMusicTimer();
+
+    if (this.ctx && this.ctx.state === 'running') {
+      try {
+        const p = this.ctx.suspend();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  handleReturnForeground() {
+    this.isForeground = true;
+    this.needsSessionReset = true;
+    this.reapplyIosAudioSession(false);
+
+    // Attempt a non-destructive soft resume first (works immediately on desktop, Android,
+    // and brief iOS switches where AVAudioSession was not revoked).
+    // Keep needsContextRebuild = true so the first user touch still guarantees a fresh
+    // iOS CoreAudio hardware route if another app took audio focus while away.
+    const ctx = this.ctx;
+    if (!ctx || ctx.state === 'closed' || ctx.state === 'interrupted') {
+      this.needsContextRebuild = true;
+      return;
+    }
+
+    const timeBefore = ctx.currentTime;
+    if (ctx.state === 'suspended') {
+      try {
+        const p = ctx.resume();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+    }
+
+    setTimeout(() => {
+      if (!this.isForeground || this.ctx !== ctx) return;
+      if (ctx.state === 'running' && ctx.currentTime > timeBefore + 0.02) {
+        this.syncMusicLoop(true);
+      } else {
+        this.needsContextRebuild = true;
+      }
+    }, 160);
+  }
+
+  reapplyIosAudioSession(fromUserGesture) {
+    // iOS 17+ Safari/PWA: toggle 'auto' -> 'playback' to re-activate AVAudioSession after app switch
     try {
-      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+      if (navigator.audioSession) {
+        if (this.needsSessionReset && navigator.audioSession.type === 'playback') {
+          navigator.audioSession.type = 'auto';
+        }
         navigator.audioSession.type = 'playback';
       }
     } catch (_) {}
 
-    // iOS 15/16 fallback: playing a tiny HTML5 <audio> clip promotes AVAudioSession to Playback
-    if (!this.mediaChannelUnlocked) {
-      this.mediaChannelUnlocked = true;
+    // iOS 15/16 & Standalone PWA: play reusable silent PCM WAV clip inside user gesture
+    if (fromUserGesture && (!this.mediaChannelUnlocked || this.needsSessionReset)) {
       try {
-        const el = new Audio(SILENT_WAV_DATA_URI);
-        el.setAttribute('playsinline', 'true');
-        el.volume = 0.01;
-        const p = el.play();
-        if (p && typeof p.catch === 'function') {
-          p.catch(() => {
+        if (!this.silentAudioEl) {
+          this.silentAudioEl = new Audio(SILENT_WAV_DATA_URI);
+          this.silentAudioEl.setAttribute('playsinline', 'true');
+          this.silentAudioEl.preload = 'auto';
+          this.silentAudioEl.volume = 0.01;
+        }
+        this.silentAudioEl.currentTime = 0;
+        const p = this.silentAudioEl.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            this.mediaChannelUnlocked = true;
+            this.needsSessionReset = false;
+          }).catch(() => {
             this.mediaChannelUnlocked = false;
           });
+        } else {
+          this.mediaChannelUnlocked = true;
+          this.needsSessionReset = false;
+        }
+      } catch (_) {
+        this.mediaChannelUnlocked = false;
+      }
+    }
+  }
+
+  destroyContext() {
+    this.stopMusicTimer();
+    const old = this.ctx;
+    this.ctx = null;
+    this.compressor = null;
+    this.masterGain = null;
+    this.lastStepCtxTime = null;
+    if (old) {
+      old.onstatechange = null;
+      try {
+        if (old.state !== 'closed') {
+          const p = old.close();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
         }
       } catch (_) {}
     }
   }
 
   ensureContext() {
+    if (this.ctx && this.ctx.state === 'closed') {
+      this.destroyContext();
+    }
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       try {
-        this.ctx = new AudioCtx();
-        this.compressor = this.ctx.createDynamicsCompressor();
-        this.compressor.threshold.value = -14;
-        this.compressor.knee.value = 18;
-        this.compressor.ratio.value = 4;
-        this.compressor.attack.value = 0.005;
-        this.compressor.release.value = 0.18;
+        const ctx = new AudioCtx();
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -14;
+        compressor.knee.value = 18;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.005;
+        compressor.release.value = 0.18;
 
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = 0.92;
+        const masterGain = ctx.createGain();
+        masterGain.gain.value = 0.92;
 
-        this.compressor.connect(this.masterGain);
-        this.masterGain.connect(this.ctx.destination);
+        compressor.connect(masterGain);
+        masterGain.connect(ctx.destination);
+
+        ctx.onstatechange = () => {
+          if (this.ctx !== ctx) return;
+          if (ctx.state === 'interrupted' || ctx.state === 'closed') {
+            this.mediaChannelUnlocked = false;
+            this.needsSessionReset = true;
+            this.needsContextRebuild = true;
+            this.stopMusicTimer();
+          } else if (ctx.state === 'running' && this.isForeground) {
+            this.syncMusicLoop();
+          }
+        };
+
+        this.ctx = ctx;
+        this.compressor = compressor;
+        this.masterGain = masterGain;
+        this.lastStepCtxTime = null;
       } catch (_) {
         this.ctx = null;
         return null;
@@ -127,23 +253,42 @@ class GameAudioEngine {
         const p = ctx.resume();
         if (p && typeof p.then === 'function') {
           p.then(() => {
-            if (ctx.state === 'running') {
+            if (this.ctx === ctx && ctx.state === 'running') {
               this.syncMusicLoop();
               if (onReady) onReady(ctx);
             }
-          }).catch(() => {});
+          }).catch(() => {
+            this.needsContextRebuild = true;
+          });
         }
-      } catch (_) {}
+      } catch (_) {
+        this.needsContextRebuild = true;
+      }
     }
     return ctx;
   }
 
   unlockFromGesture() {
-    this.configureIosAudioSession();
+    this.isForeground = document.visibilityState !== 'hidden';
+    this.reapplyIosAudioSession(true);
+
+    const now = Date.now();
+    const ctxIsBroken =
+      this.ctx && (this.ctx.state === 'interrupted' || this.ctx.state === 'closed');
+
+    // After returning from background or an iOS audio interruption, replace the stale
+    // AudioContext with a brand-new instance inside the user gesture (debounced to 400ms
+    // so pointerup + touchend + click from a single tap share the same new AudioContext).
+    if ((this.needsContextRebuild || ctxIsBroken) && now - this.lastRebuildMs > 400) {
+      this.lastRebuildMs = now;
+      this.needsContextRebuild = false;
+      this.destroyContext();
+    }
+
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    // Play a 1-frame silent buffer inside the gesture stack to unlock older WebKit builds
+    // Play a 1-frame silent buffer inside the gesture stack to unlock WebKit output
     try {
       const buffer = ctx.createBuffer(1, 1, 22050);
       const source = ctx.createBufferSource();
@@ -191,13 +336,19 @@ class GameAudioEngine {
     } catch (_) {}
   }
 
+  stopMusicTimer() {
+    if (this.loopTimer) {
+      clearInterval(this.loopTimer);
+      this.loopTimer = null;
+    }
+    this.loopTrack = null;
+    this.lastStepWallMs = 0;
+    this.lastStepCtxTime = null;
+  }
+
   syncMusicLoop(forceRestart = false) {
     if (!this.musicEnabled || !this.isForeground) {
-      if (this.loopTimer) {
-        clearInterval(this.loopTimer);
-        this.loopTimer = null;
-      }
-      this.loopTrack = null;
+      this.stopMusicTimer();
       return;
     }
 
@@ -208,10 +359,7 @@ class GameAudioEngine {
       return;
     }
 
-    if (this.loopTimer) {
-      clearInterval(this.loopTimer);
-      this.loopTimer = null;
-    }
+    this.stopMusicTimer();
     this.loopTrack = this.currentTrack;
 
     // Temple: warm D-Dorian ancient Greek kithara / lyre arpeggios
@@ -229,12 +377,34 @@ class GameAudioEngine {
 
     const playStep = () => {
       if (!this.musicEnabled || !this.isForeground) return;
-      const c = this.ensureContext();
-      if (!c || c.state !== 'running') return;
+      const c = this.ctx;
+      if (!c || c.state !== 'running') {
+        this.needsContextRebuild = true;
+        return;
+      }
+
+      const wallNow = Date.now();
+      // Detect OS process freeze / lock-screen sleep gap even if visibilitychange didn't fire
+      if (this.lastStepWallMs > 0 && wallNow - this.lastStepWallMs > 2500) {
+        this.mediaChannelUnlocked = false;
+        this.needsSessionReset = true;
+        this.needsContextRebuild = true;
+      }
+      this.lastStepWallMs = wallNow;
+
+      const now = c.currentTime;
+      // Detect wedged WebKit AudioContext where state === 'running' yet currentTime is frozen
+      if (this.lastStepCtxTime !== null && Math.abs(now - this.lastStepCtxTime) < 0.001) {
+        this.mediaChannelUnlocked = false;
+        this.needsSessionReset = true;
+        this.needsContextRebuild = true;
+        this.stopMusicTimer();
+        return;
+      }
+      this.lastStepCtxTime = now;
 
       const seq = this.currentTrack === 'battle' ? battleNotes : templeNotes;
       const freq = seq[this.stepIndex % seq.length];
-      const now = c.currentTime;
 
       this.pluckLyre(c, freq, now, this.currentTrack === 'battle' ? 0.22 : 0.18, 0.58);
 
@@ -287,7 +457,7 @@ class GameAudioEngine {
 
   playSfx(type, pitchRatio = 1.0) {
     if (!this.soundEnabled) return;
-    this.configureIosAudioSession();
+    this.reapplyIosAudioSession(false);
     this.ensureRunningContext((ctx) => {
       const now = ctx.currentTime;
       switch (type) {

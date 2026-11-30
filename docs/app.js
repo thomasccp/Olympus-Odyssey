@@ -1451,7 +1451,6 @@
   function dispatchAction(el) {
     const action = el.getAttribute('data-action');
     if (!action) return;
-    window.GameAudio.unlockFromGesture();
 
     switch (action) {
       case 'open-ai':

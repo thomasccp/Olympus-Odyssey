@@ -74,9 +74,12 @@ class GameAudioManager(context: Context) {
     private val loadedSoundIds = mutableSetOf<Int>()
 
     private var musicFilesReady = false
+    private var assetsPreparing = false
     private var templeWavFile: File? = null
     private var battleWavFile: File? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var resumeTrack: MusicTrack? = null
+    private var resumePositionMs: Int = 0
 
     init {
         soundPool.setOnLoadCompleteListener { _, sampleId, status ->
@@ -87,9 +90,7 @@ class GameAudioManager(context: Context) {
             }
         }
 
-        scope.launch {
-            prepareGeneratedAudioAssets()
-        }
+        ensureAudioAssetsPrepared()
     }
 
     fun setSoundEnabled(enabled: Boolean) {
@@ -103,12 +104,19 @@ class GameAudioManager(context: Context) {
 
     fun setForeground(foreground: Boolean) {
         isForeground = foreground
+        if (foreground) {
+            soundPool.autoResume()
+        } else {
+            soundPool.autoPause()
+        }
         updateMusicPlayback()
     }
 
     fun setMusicTrack(track: MusicTrack) {
         if (desiredTrack != track) {
             desiredTrack = track
+            resumeTrack = null
+            resumePositionMs = 0
             updateMusicPlayback()
         }
     }
@@ -123,7 +131,10 @@ class GameAudioManager(context: Context) {
                 SfxType.TAP -> 0.6f
                 else -> 0.85f
             }
-            soundPool.play(soundId, volume, volume, 1, 0, pitchRate.coerceIn(0.6f, 1.6f))
+            val streamId = soundPool.play(soundId, volume, volume, 1, 0, pitchRate.coerceIn(0.6f, 1.6f))
+            if ((streamId == 0) && !areCachedAudioFilesPresent()) {
+                ensureAudioAssetsPrepared()
+            }
         }
     }
 
@@ -131,6 +142,25 @@ class GameAudioManager(context: Context) {
         scope.cancel()
         stopAndReleaseMediaPlayer()
         soundPool.release()
+    }
+
+    private fun areCachedAudioFilesPresent(): Boolean {
+        val temple = templeWavFile
+        val battle = battleWavFile
+        return temple != null && temple.exists() && temple.length() >= 1024L &&
+            battle != null && battle.exists() && battle.length() >= 1024L
+    }
+
+    private fun ensureAudioAssetsPrepared() {
+        if (assetsPreparing) return
+        assetsPreparing = true
+        musicFilesReady = false
+        synchronized(loadedSoundIds) {
+            loadedSoundIds.clear()
+        }
+        scope.launch {
+            prepareGeneratedAudioAssets()
+        }
     }
 
     private suspend fun prepareGeneratedAudioAssets() {
@@ -158,20 +188,26 @@ class GameAudioManager(context: Context) {
         withContext(Dispatchers.Main) {
             templeWavFile = templeFile
             battleWavFile = battleFile
+            assetsPreparing = false
             musicFilesReady = true
             updateMusicPlayback()
         }
     }
 
     private fun updateMusicPlayback() {
-        if (!musicFilesReady) return
-
         if (!isMusicEnabled || !isForeground) {
             mediaPlayer?.let { player ->
-                if (player.isPlaying) {
-                    runCatching { player.pause() }
-                }
+                resumeTrack = currentTrack
+                resumePositionMs = runCatching { player.currentPosition }.getOrDefault(0)
             }
+            stopAndReleaseMediaPlayer()
+            return
+        }
+
+        if (!musicFilesReady) return
+        if (!areCachedAudioFilesPresent()) {
+            stopAndReleaseMediaPlayer()
+            ensureAudioAssetsPrepared()
             return
         }
 
@@ -182,6 +218,7 @@ class GameAudioManager(context: Context) {
                 MusicTrack.BATTLE -> battleWavFile
             } ?: return
 
+            val seekMs = if (resumeTrack == desiredTrack) resumePositionMs else 0
             currentTrack = desiredTrack
             mediaPlayer = runCatching {
                 MediaPlayer().apply {
@@ -191,18 +228,34 @@ class GameAudioManager(context: Context) {
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build()
                     )
+                    setOnErrorListener { _, _, _ ->
+                        stopAndReleaseMediaPlayer()
+                        if (isForeground && isMusicEnabled) {
+                            updateMusicPlayback()
+                        }
+                        true
+                    }
                     setDataSource(targetFile.absolutePath)
                     isLooping = true
                     val vol = if (desiredTrack == MusicTrack.TEMPLE) 0.28f else 0.32f
                     setVolume(vol, vol)
                     prepare()
+                    if (seekMs in 1 until duration) {
+                        seekTo(seekMs)
+                    }
                     start()
                 }
             }.getOrNull()
         } else {
-            mediaPlayer?.let { player ->
-                if (!player.isPlaying) {
-                    runCatching { player.start() }
+            val player = mediaPlayer
+            if (player != null && !player.isPlaying) {
+                val restarted = runCatching {
+                    player.start()
+                    player.isPlaying
+                }.getOrDefault(defaultValue = false)
+                if (!restarted) {
+                    stopAndReleaseMediaPlayer()
+                    updateMusicPlayback()
                 }
             }
         }
@@ -212,6 +265,8 @@ class GameAudioManager(context: Context) {
         mediaPlayer?.let { player ->
             runCatching {
                 if (player.isPlaying) player.stop()
+            }
+            runCatching {
                 player.release()
             }
         }
