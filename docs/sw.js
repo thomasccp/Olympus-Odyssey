@@ -1,12 +1,12 @@
-const CACHE_NAME = 'olympus-odyssey-pwa-v5';
+const CACHE_NAME = 'olympus-odyssey-pwa-v6';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './styles.css?v=5',
-  './audio.js?v=5',
-  './cards.js?v=5',
-  './app.js?v=5',
+  './styles.css?v=6',
+  './audio.js?v=6',
+  './cards.js?v=6',
+  './app.js?v=6',
   './manifest.webmanifest',
   './assets/apple-touch-icon.png',
   './assets/icon-192.png',

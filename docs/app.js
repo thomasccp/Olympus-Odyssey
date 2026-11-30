@@ -1794,5 +1794,40 @@
     });
   }
 
+  function syncIosViewportMetrics() {
+    const isIosDevice =
+      Boolean(window.GameAudio && window.GameAudio.isIosTouch) ||
+      /iP(hone|ad|od)/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!isIosDevice) return;
+
+    const standalone =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+    const isPortrait = window.innerHeight >= window.innerWidth;
+
+    let fallbackPx = 0;
+    if (standalone && isPortrait) {
+      const shield = document.getElementById('status-bar-shield');
+      const reportedSafeTop = shield
+        ? parseFloat(window.getComputedStyle(shield).paddingTop) || 0
+        : 0;
+      const screenH = Math.max(window.screen?.height || 0, window.screen?.width || 0);
+      // On iOS 26/27 standalone PWAs (or cached black-translucent Home Screen apps),
+      // the viewport spans behind the status bar even if env(safe-area-inset-top) reports 0px.
+      const coversFullScreen = screenH > 0 && Math.abs(screenH - window.innerHeight) <= 20;
+      if (reportedSafeTop < 20 && coversFullScreen) {
+        fallbackPx = screenH >= 800 ? 59 : 22;
+      }
+    }
+    document.documentElement.style.setProperty('--ios-top-fallback', `${fallbackPx}px`);
+  }
+
+  syncIosViewportMetrics();
+  window.addEventListener('resize', syncIosViewportMetrics);
+  window.addEventListener('orientationchange', () => {
+    setTimeout(syncIosViewportMetrics, 80);
+  });
+
   render();
 })();
