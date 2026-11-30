@@ -1,12 +1,12 @@
-const CACHE_NAME = 'olympus-odyssey-pwa-v1';
+const CACHE_NAME = 'olympus-odyssey-pwa-v2';
 
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './styles.css',
-  './audio.js',
-  './cards.js',
-  './app.js',
+  './styles.css?v=2',
+  './audio.js?v=2',
+  './cards.js?v=2',
+  './app.js?v=2',
   './manifest.webmanifest',
   './assets/apple-touch-icon.png',
   './assets/icon-192.png',
@@ -56,16 +56,40 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  const isImage =
+    url.pathname.endsWith('.webp') ||
+    url.pathname.endsWith('.png') ||
+    url.pathname.endsWith('.jpg');
+
+  if (isImage) {
+    // Cache-first for static artwork
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-first (falling back to cache offline) for HTML, JS, CSS & manifest
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
         }
         return response;
-      });
-    })
+      })
+      .catch(() => caches.match(event.request))
   );
 });

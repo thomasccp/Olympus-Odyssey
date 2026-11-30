@@ -13,7 +13,7 @@
   })();
 
   const isStandalone =
-    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
     window.navigator.standalone === true;
 
   const state = {
@@ -221,9 +221,7 @@
           ? 'Olympus AI is summoning a champion...'
           : 'Player 2, tap Reveal Hand to select your champion.';
     } else {
-      // Both cards active — determine turn (respecting freeze if any)
       let nextTurn = player === 'P1' && state.currentTurn === 'P1' ? 'P1' : state.currentTurn;
-      // At initial start after P2 selects, Player 1 goes first
       if (player === 'P2' && state.p1Graveyard.length === 0 && state.p2Graveyard.length === 0) {
         nextTurn = 'P1';
       }
@@ -456,6 +454,7 @@
     state.spinTargetHits = null;
     state.rolledMultiHitCount = null;
     state.gameMessage = `${attacker.name} is spinning the Wheel of Fate! Tap STOP!`;
+    window.GameAudio.playSfx('tap');
     render();
     startWheelLoop(attack.multiHit);
   }
@@ -688,7 +687,6 @@
     }
   }
 
-  // HTML Escape helper
   function esc(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;')
@@ -730,7 +728,7 @@
         bodyHtml = `
           <div class="shield-box">
             <div style="font-size:12px;color:var(--muted-gold);">Pass device to ${isP1 ? 'Player 1' : 'Player 2'}</div>
-            <button class="btn-gold" style="flex:0 0 auto;padding:9px 18px;" data-action="reveal-hand">
+            <button type="button" class="btn-gold" style="flex:0 0 auto;padding:9px 18px;" data-action="reveal-hand">
               👁 Reveal Hand (${hand.length} Cards)
             </button>
           </div>
@@ -743,9 +741,9 @@
               ${hand
                 .map(
                   (c, idx) => `
-                <div class="hand-card-thumb" data-action="preview-hand" data-player="${player}" data-idx="${idx}">
+                <button type="button" class="hand-card-thumb" data-action="preview-hand" data-player="${player}" data-idx="${idx}">
                   <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" />
-                </div>
+                </button>
               `
                 )
                 .join('')}
@@ -785,7 +783,7 @@
               </div>
               ${
                 !isAi && !state.isBrakingMultiHit
-                  ? `<button class="stop-wheel-btn" data-action="stop-wheel">🛑 STOP!</button>`
+                  ? `<button type="button" class="stop-wheel-btn" data-action="stop-wheel">🛑 STOP!</button>`
                   : `<div style="font-size:11px;color:var(--muted-gold);">Locking fate...</div>`
               }
             </div>
@@ -794,11 +792,11 @@
       } else if (canControl) {
         const specialBtn =
           card.special?.type === 'revive' && !card.isSpecialPowerUsed && grave.length > 0
-            ? `<button class="power-btn" data-action="open-revive">💀 Revive (${grave.length})</button>`
+            ? `<button type="button" class="power-btn" data-action="open-revive">💀 Revive (${grave.length})</button>`
             : card.special?.type === 'freeze' &&
                 !card.isSpecialPowerUsed &&
                 state.frozenPlayer == null
-              ? `<button class="power-btn freeze-btn" data-action="use-freeze">❄️ Freeze 1 Turn</button>`
+              ? `<button type="button" class="power-btn freeze-btn" data-action="use-freeze">❄️ Freeze 1 Turn</button>`
               : '';
 
         controlsHtml = `
@@ -809,7 +807,7 @@
                   atk.multiHit && state.rolledMultiHitCount == null
                     ? `🎡 Spin ${atk.name} (10–100)`
                     : window.formatAttackLabel(atk, state.rolledMultiHitCount);
-                return `<button class="attack-btn" data-action="attack" data-idx="${idx}">${esc(label)}</button>`;
+                return `<button type="button" class="attack-btn" data-action="attack" data-idx="${idx}">${esc(label)}</button>`;
               })
               .join('')}
             ${specialBtn}
@@ -819,11 +817,11 @@
 
       bodyHtml = `
         <div class="active-battle-row">
-          <div class="active-card-frame ${isFrozen ? 'frozen' : ''} ${dmgAmt != null ? 'hit-shake' : ''}" data-action="inspect-active" data-player="${player}">
+          <button type="button" class="active-card-frame ${isFrozen ? 'frozen' : ''} ${dmgAmt != null ? 'hit-shake' : ''}" data-action="inspect-active" data-player="${player}">
             <img src="${esc(card.image)}" alt="${esc(card.name)}" />
             ${isFrozen ? `<div class="frozen-badge">❄️ FROZEN</div>` : ''}
             ${dmgAmt != null ? `<div class="damage-burst"><span>-${dmgAmt}</span></div>` : ''}
-          </div>
+          </button>
           <div class="active-stats-col">
             <div class="champ-name-row">
               <span class="champ-name">${esc(card.name)}</span>
@@ -890,8 +888,8 @@
       if (card) {
         const atkSummary = card.attacks.map((a) => window.formatAttackLabel(a)).join('  •  ');
         modals.push(`
-          <div class="modal-backdrop" data-action="cancel-preview">
-            <div class="modal-card" onclick="event.stopPropagation()" style="align-items:center;text-align:center;">
+          <div class="modal-backdrop" onclick="" data-action="cancel-preview">
+            <div class="modal-card" style="align-items:center;text-align:center;">
               <div class="modal-title">${player === 'P1' ? 'Player 1' : 'Player 2'} — Deploy ${esc(card.name)}?</div>
               <div class="modal-sub">${esc(card.title)}</div>
               <img class="preview-big-card" src="${esc(card.image)}" alt="${esc(card.name)}" />
@@ -904,8 +902,8 @@
                   : ''
               }
               <div class="btn-row" style="width:100%;">
-                <button class="btn-outline" data-action="cancel-preview">← Back</button>
-                <button class="btn-gold" data-action="confirm-preview">✓ Confirm Card</button>
+                <button type="button" class="btn-outline" data-action="cancel-preview">← Back</button>
+                <button type="button" class="btn-gold" data-action="confirm-preview">✓ Confirm Card</button>
               </div>
             </div>
           </div>
@@ -919,13 +917,13 @@
       if (card) {
         const atkSummary = card.attacks.map((a) => window.formatAttackLabel(a)).join('  •  ');
         modals.push(`
-          <div class="modal-backdrop" data-action="close-inspect">
-            <div class="modal-card" onclick="event.stopPropagation()" style="align-items:center;text-align:center;">
+          <div class="modal-backdrop" onclick="" data-action="close-inspect">
+            <div class="modal-card" style="align-items:center;text-align:center;">
               <div class="modal-title">${esc(card.name)} — ♥ ${card.hp}/${card.maxHp}</div>
               <div class="modal-sub">${esc(card.title)}</div>
               <img class="preview-big-card" src="${esc(card.image)}" alt="${esc(card.name)}" />
               <div style="font-size:12.5px;color:var(--cream);font-weight:700;">${esc(atkSummary)}</div>
-              <button class="btn-gold" style="width:100%;" data-action="close-inspect">Back to Battle</button>
+              <button type="button" class="btn-gold" style="width:100%;" data-action="close-inspect">Back to Battle</button>
             </div>
           </div>
         `);
@@ -936,25 +934,25 @@
     if (state.showRevive) {
       const grave = state.currentTurn === 'P1' ? state.p1Graveyard : state.p2Graveyard;
       modals.push(`
-        <div class="modal-backdrop" data-action="close-revive">
-          <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-backdrop" onclick="" data-action="close-revive">
+          <div class="modal-card">
             <div class="modal-header">
               <div>
                 <div class="modal-title">💀 Underworld Revival</div>
                 <div class="modal-sub">Tap a fallen hero to restore to your hand at full HP</div>
               </div>
-              <button class="close-circle" data-action="close-revive">✕</button>
+              <button type="button" class="close-circle" data-action="close-revive">✕</button>
             </div>
             <div class="hand-strip" style="padding:8px 2px;">
               ${grave
                 .map(
                   (c, idx) => `
-                <div style="flex:0 0 auto;text-align:center;cursor:pointer;" data-action="pick-revive" data-idx="${idx}">
+                <button type="button" class="revive-card-btn" data-action="pick-revive" data-idx="${idx}">
                   <div class="hand-card-thumb" style="width:94px;border-color:#ce93d8;">
                     <img src="${esc(c.image)}" alt="${esc(c.name)}" />
                   </div>
                   <div style="font-size:11.5px;color:var(--gold-highlight);font-weight:700;margin-top:4px;">${esc(c.name)}</div>
-                </div>
+                </button>
               `
                 )
                 .join('')}
@@ -1043,31 +1041,31 @@
       }
 
       modals.push(`
-        <div class="modal-backdrop" data-action="close-help">
-          <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-backdrop" onclick="" data-action="close-help">
+          <div class="modal-card">
             <div class="modal-header">
               <div>
                 <div class="modal-title">❖ OLYMPUS BATTLE CODEX ❖</div>
                 <div class="modal-sub">Master the rules, divine powers &amp; tactics</div>
               </div>
-              <button class="close-circle" data-action="close-help">✕</button>
+              <button type="button" class="close-circle" data-action="close-help">✕</button>
             </div>
             <div class="seg-tabs">
-              <button class="seg-tab ${state.codexTab === 0 ? 'active' : ''}" data-action="codex-tab" data-tab="0">⚔ Basics</button>
-              <button class="seg-tab ${state.codexTab === 1 ? 'active' : ''}" data-action="codex-tab" data-tab="1">⚡ Powers</button>
-              <button class="seg-tab ${state.codexTab === 2 ? 'active' : ''}" data-action="codex-tab" data-tab="2">🏛 Modes</button>
+              <button type="button" class="seg-tab ${state.codexTab === 0 ? 'active' : ''}" data-action="codex-tab" data-tab="0">⚔ Basics</button>
+              <button type="button" class="seg-tab ${state.codexTab === 1 ? 'active' : ''}" data-action="codex-tab" data-tab="1">⚡ Powers</button>
+              <button type="button" class="seg-tab ${state.codexTab === 2 ? 'active' : ''}" data-action="codex-tab" data-tab="2">🏛 Modes</button>
             </div>
             <div class="modal-scroll">${tabBody}</div>
             <div class="btn-row">
               ${
                 state.codexTab > 0
-                  ? `<button class="btn-outline" data-action="codex-tab" data-tab="${state.codexTab - 1}">◀ Prev</button>`
+                  ? `<button type="button" class="btn-outline" data-action="codex-tab" data-tab="${state.codexTab - 1}">◀ Prev</button>`
                   : ''
               }
               ${
                 state.codexTab < 2
-                  ? `<button class="btn-gold" data-action="codex-tab" data-tab="${state.codexTab + 1}">Next ▶</button>`
-                  : `<button class="btn-gold" data-action="close-help">Got It! ⚔</button>`
+                  ? `<button type="button" class="btn-gold" data-action="codex-tab" data-tab="${state.codexTab + 1}">Next ▶</button>`
+                  : `<button type="button" class="btn-gold" data-action="close-help">Got It! ⚔</button>`
               }
             </div>
           </div>
@@ -1078,35 +1076,35 @@
     // 5. Settings Modal
     if (state.showSettings) {
       modals.push(`
-        <div class="modal-backdrop" data-action="close-settings">
-          <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-backdrop" onclick="" data-action="close-settings">
+          <div class="modal-card">
             <div class="modal-header">
               <div class="modal-title">❖ SETTINGS ❖</div>
-              <button class="close-circle" data-action="close-settings">✕</button>
+              <button type="button" class="close-circle" data-action="close-settings">✕</button>
             </div>
             <div class="toggle-row">
               <div>
                 <div style="font-size:13.5px;font-weight:700;">Music</div>
                 <div style="font-size:11px;color:var(--muted-gold);">Ancient Greek lyre &amp; battle soundtrack</div>
               </div>
-              <button class="switch-btn ${state.musicEnabled ? 'on' : ''}" data-action="toggle-music"><span class="switch-knob"></span></button>
+              <button type="button" class="switch-btn ${state.musicEnabled ? 'on' : ''}" data-action="toggle-music"><span class="switch-knob"></span></button>
             </div>
             <div class="toggle-row">
               <div>
                 <div style="font-size:13.5px;font-weight:700;">Sound Effects</div>
                 <div style="font-size:11px;color:var(--muted-gold);">Card taps, wheel spins, attacks &amp; powers</div>
               </div>
-              <button class="switch-btn ${state.soundEnabled ? 'on' : ''}" data-action="toggle-sound"><span class="switch-knob"></span></button>
+              <button type="button" class="switch-btn ${state.soundEnabled ? 'on' : ''}" data-action="toggle-sound"><span class="switch-knob"></span></button>
             </div>
             <div class="toggle-row">
               <div>
                 <div style="font-size:13.5px;font-weight:700;">Vibrations</div>
                 <div style="font-size:11px;color:var(--muted-gold);">Haptic feedback where supported</div>
               </div>
-              <button class="switch-btn ${state.vibrationEnabled ? 'on' : ''}" data-action="toggle-vibe"><span class="switch-knob"></span></button>
+              <button type="button" class="switch-btn ${state.vibrationEnabled ? 'on' : ''}" data-action="toggle-vibe"><span class="switch-knob"></span></button>
             </div>
-            <button class="btn-outline" style="flex:0 0 auto;" data-action="settings-to-feedback">✉ Send Feedback or Report Bug</button>
-            <button class="btn-gold" style="flex:0 0 auto;" data-action="close-settings">Done</button>
+            <button type="button" class="btn-outline" style="flex:0 0 auto;" data-action="settings-to-feedback">✉ Send Feedback or Report Bug</button>
+            <button type="button" class="btn-gold" style="flex:0 0 auto;" data-action="close-settings">Done</button>
           </div>
         </div>
       `);
@@ -1116,21 +1114,21 @@
     if (state.showFeedback) {
       const topics = ['💡 Feature Idea', '🐞 Bug Report', '⚖ Card Balance', '💬 General'];
       modals.push(`
-        <div class="modal-backdrop" data-action="close-feedback">
-          <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-backdrop" onclick="" data-action="close-feedback">
+          <div class="modal-card">
             <div class="modal-header">
               <div>
                 <div class="modal-title">❖ MESSENGER OF HERMES ❖</div>
                 <div class="modal-sub">Send feedback, ideas, or bug reports</div>
               </div>
-              <button class="close-circle" data-action="close-feedback">✕</button>
+              <button type="button" class="close-circle" data-action="close-feedback">✕</button>
             </div>
             <div class="modal-scroll">
               <div class="stars-row">
                 ${[1, 2, 3, 4, 5]
                   .map(
                     (s) =>
-                      `<button class="star-btn ${s <= state.feedbackRating ? 'lit' : ''}" data-action="set-star" data-star="${s}">★</button>`
+                      `<button type="button" class="star-btn ${s <= state.feedbackRating ? 'lit' : ''}" data-action="set-star" data-star="${s}">★</button>`
                   )
                   .join('')}
               </div>
@@ -1138,7 +1136,7 @@
                 ${topics
                   .map(
                     (t, idx) =>
-                      `<button class="topic-chip ${state.feedbackCategory === idx ? 'selected' : ''}" data-action="set-topic" data-idx="${idx}">${t}</button>`
+                      `<button type="button" class="topic-chip ${state.feedbackCategory === idx ? 'selected' : ''}" data-action="set-topic" data-idx="${idx}">${t}</button>`
                   )
                   .join('')}
               </div>
@@ -1149,10 +1147,10 @@
                 placeholder="Share your thoughts on Olympus Odyssey..."
               >${esc(state.feedbackMessage)}</textarea>
             </div>
-            <button class="btn-gold" style="flex:0 0 auto;" data-action="send-email-feedback">✉ SEND REPORT VIA EMAIL</button>
+            <button type="button" class="btn-gold" style="flex:0 0 auto;" data-action="send-email-feedback">✉ SEND REPORT VIA EMAIL</button>
             <div class="btn-row">
-              <button class="btn-outline" data-action="copy-feedback">📋 Copy Email &amp; Text</button>
-              <button class="btn-outline" data-action="close-feedback">Cancel</button>
+              <button type="button" class="btn-outline" data-action="copy-feedback">📋 Copy Email &amp; Text</button>
+              <button type="button" class="btn-outline" data-action="close-feedback">Cancel</button>
             </div>
           </div>
         </div>
@@ -1162,13 +1160,13 @@
     // 7. Exit Match Confirm
     if (state.showExitConfirm) {
       modals.push(`
-        <div class="modal-backdrop" data-action="cancel-exit">
-          <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-backdrop" onclick="" data-action="cancel-exit">
+          <div class="modal-card">
             <div class="modal-title">Retreat from Arena?</div>
             <div style="font-size:13px;color:var(--cream);">Your current match progress will be lost.</div>
             <div class="btn-row">
-              <button class="btn-outline" data-action="cancel-exit">Stay</button>
-              <button class="btn-gold" style="background:#b71c1c;color:#fff;" data-action="confirm-exit">Leave Match</button>
+              <button type="button" class="btn-outline" data-action="cancel-exit">Stay</button>
+              <button type="button" class="btn-gold" style="background:#b71c1c;color:#fff;" data-action="confirm-exit">Leave Match</button>
             </div>
           </div>
         </div>
@@ -1178,14 +1176,14 @@
     // 8. iPhone Add to Home Screen Guide
     if (state.showInstallGuide) {
       modals.push(`
-        <div class="modal-backdrop" data-action="close-install">
-          <div class="modal-card" onclick="event.stopPropagation()">
+        <div class="modal-backdrop" onclick="" data-action="close-install">
+          <div class="modal-card">
             <div class="modal-header">
               <div>
                 <div class="modal-title">📲 Install on iPhone</div>
                 <div class="modal-sub">Play full-screen &amp; offline like a native iOS app</div>
               </div>
-              <button class="close-circle" data-action="close-install">✕</button>
+              <button type="button" class="close-circle" data-action="close-install">✕</button>
             </div>
             <div class="codex-card">
               <div class="codex-step-num">1</div>
@@ -1202,7 +1200,7 @@
             <div style="font-size:11.5px;color:var(--muted-gold);text-align:center;">
               Olympus Odyssey will appear on your iPhone Home Screen with its gold icon and run full-screen offline!
             </div>
-            <button class="btn-gold" data-action="close-install">Got It!</button>
+            <button type="button" class="btn-gold" data-action="close-install">Got It!</button>
           </div>
         </div>
       `);
@@ -1223,25 +1221,25 @@
         <div class="title-vignette"></div>
         ${
           !isStandalone
-            ? `<button class="ios-install-pill" data-action="open-install">📲 Add to iPhone</button>`
+            ? `<button type="button" class="ios-install-pill" data-action="open-install">📲 Add to iPhone</button>`
             : ''
         }
         <div class="screen-layer">
           <div class="menu-container">
             <div class="section-divider">❖ ENTER THE ARENA ❖</div>
             <div class="mode-grid">
-              <div class="mode-card mode-ai" data-action="open-ai">
+              <button type="button" class="mode-card mode-ai" data-action="open-ai">
                 <div class="mode-icon">⚔️</div>
                 <div class="mode-title">PLAY VS AI</div>
                 <div class="mode-sub">Solo Odyssey</div>
-              </div>
-              <div class="mode-card mode-pvp" data-action="start-pvp">
+              </button>
+              <button type="button" class="mode-card mode-pvp" data-action="start-pvp">
                 <div class="mode-icon">🛡️</div>
                 <div class="mode-title">PLAY VS HUMAN</div>
                 <div class="mode-sub">2-Player Duel</div>
-              </div>
+              </button>
             </div>
-            <div class="museum-banner" data-action="open-museum">
+            <button type="button" class="museum-banner" data-action="open-museum">
               <div class="museum-banner-left">
                 <span style="font-size:20px;">🏛️</span>
                 <div>
@@ -1250,13 +1248,13 @@
                 </div>
               </div>
               <span style="color:var(--gold-highlight);font-size:20px;font-weight:800;">›</span>
-            </div>
+            </button>
             <div class="utility-bar">
-              <button class="utility-btn" data-action="open-help">How to Play</button>
+              <button type="button" class="utility-btn" data-action="open-help">How to Play</button>
               <div class="utility-divider"></div>
-              <button class="utility-btn" data-action="open-settings">Settings</button>
+              <button type="button" class="utility-btn" data-action="open-settings">Settings</button>
               <div class="utility-divider"></div>
-              <button class="utility-btn" data-action="open-feedback">Feedback</button>
+              <button type="button" class="utility-btn" data-action="open-feedback">Feedback</button>
             </div>
           </div>
         </div>
@@ -1269,29 +1267,29 @@
           <div class="menu-container">
             <div class="section-divider">❖ SELECT AI DIFFICULTY ❖</div>
             <div class="diff-list">
-              <div class="diff-card" data-action="pick-diff" data-diff="EASY">
+              <button type="button" class="diff-card" data-action="pick-diff" data-diff="EASY">
                 <div>
                   <div class="diff-tier">EASY • Mortal</div>
                   <div class="diff-desc">Relaxed duel — unpredictable strikes</div>
                 </div>
                 <span style="color:var(--gold-highlight);font-size:18px;">›</span>
-              </div>
-              <div class="diff-card" data-action="pick-diff" data-diff="NORMAL">
+              </button>
+              <button type="button" class="diff-card" data-action="pick-diff" data-diff="NORMAL">
                 <div>
                   <div class="diff-tier">NORMAL • Hero</div>
                   <div class="diff-desc">Balanced tactical challenge</div>
                 </div>
                 <span style="color:var(--gold-highlight);font-size:18px;">›</span>
-              </div>
-              <div class="diff-card" data-action="pick-diff" data-diff="HARD">
+              </button>
+              <button type="button" class="diff-card" data-action="pick-diff" data-diff="HARD">
                 <div>
                   <div class="diff-tier">HARD • Olympian</div>
                   <div class="diff-desc">Calculates counters, armor &amp; revives</div>
                 </div>
                 <span style="color:var(--gold-highlight);font-size:18px;">›</span>
-              </div>
+              </button>
             </div>
-            <button class="btn-outline" style="flex:0 0 auto;" data-action="back-menu">← Back to Main Menu</button>
+            <button type="button" class="btn-outline" style="flex:0 0 auto;" data-action="back-menu">← Back to Main Menu</button>
           </div>
         </div>
       `;
@@ -1327,8 +1325,8 @@
               ${esc(selected.lore)}
             </div>
             <div class="btn-row">
-              <button class="btn-outline" data-action="museum-card" data-idx="${(idx - 1 + total) % total}">◀ Prev</button>
-              <button class="btn-gold" data-action="museum-card" data-idx="${(idx + 1) % total}">Next ▶</button>
+              <button type="button" class="btn-outline" data-action="museum-card" data-idx="${(idx - 1 + total) % total}">◀ Prev</button>
+              <button type="button" class="btn-gold" data-action="museum-card" data-idx="${(idx + 1) % total}">Next ▶</button>
             </div>
           </div>
         `;
@@ -1337,10 +1335,10 @@
           <div class="museum-grid">
             ${window.CARD_TEMPLATES.map(
               (c, idx) => `
-              <div class="museum-item" data-action="museum-card" data-idx="${idx}">
+              <button type="button" class="museum-item" data-action="museum-card" data-idx="${idx}">
                 <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" />
                 <div class="museum-item-name">${esc(c.name)}</div>
-              </div>
+              </button>
             `
             ).join('')}
           </div>
@@ -1353,9 +1351,9 @@
         <div class="screen-layer">
           <div class="arena-hud">
             <div class="hud-top-row">
-              <button class="hud-pill-btn" data-action="museum-back">${navLabel}</button>
+              <button type="button" class="hud-pill-btn" data-action="museum-back">${navLabel}</button>
               <div class="hud-phase-badge">${renderPhaseBadge()}</div>
-              <button class="hud-pill-btn" data-action="open-settings">⚙</button>
+              <button type="button" class="hud-pill-btn" data-action="open-settings">⚙</button>
             </div>
             <div class="hud-banner">${esc(state.gameMessage)}</div>
           </div>
@@ -1373,8 +1371,8 @@
               ${state.winnerName === 'No one' ? 'OLYMPIC DRAW!' : `${esc(state.winnerName).toUpperCase()} TRIUMPHS!`}
             </div>
             <div style="font-size:13.5px;color:var(--cream);line-height:1.45;">${esc(state.gameMessage)}</div>
-            <button class="btn-gold" style="width:100%;" data-action="back-menu">⚔ PLAY AGAIN</button>
-            <button class="btn-outline" style="width:100%;" data-action="share-victory">📤 SHARE VICTORY</button>
+            <button type="button" class="btn-gold" style="width:100%;" data-action="back-menu">⚔ PLAY AGAIN</button>
+            <button type="button" class="btn-outline" style="width:100%;" data-action="share-victory">📤 SHARE VICTORY</button>
           </div>
         </div>
       `;
@@ -1386,9 +1384,9 @@
         <div class="screen-layer">
           <div class="arena-hud">
             <div class="hud-top-row">
-              <button class="hud-pill-btn" data-action="ask-retreat">← Retreat</button>
+              <button type="button" class="hud-pill-btn" data-action="ask-retreat">← Retreat</button>
               <div class="hud-phase-badge">${renderPhaseBadge()}</div>
-              <button class="hud-pill-btn" data-action="open-settings">⚙</button>
+              <button type="button" class="hud-pill-btn" data-action="open-settings">⚙</button>
             </div>
             <div class="hud-banner">${esc(state.gameMessage)}</div>
           </div>
@@ -1436,11 +1434,24 @@
     return { subject, body };
   }
 
-  // Event Delegation
-  document.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-action]');
-    if (!el) return;
+  function resolveActionElement(event) {
+    const rawTarget = event.target;
+    const targetEl =
+      rawTarget instanceof Element ? rawTarget : rawTarget && rawTarget.parentElement;
+    if (!targetEl) return null;
+    const el = targetEl.closest('[data-action]');
+    if (!el) return null;
+    // Backdrop close should only trigger when tapping outside .modal-card directly on the backdrop
+    if (el.classList.contains('modal-backdrop') && targetEl !== el) {
+      return null;
+    }
+    return el;
+  }
+
+  function dispatchAction(el) {
     const action = el.getAttribute('data-action');
+    if (!action) return;
+    window.GameAudio.unlockFromGesture();
 
     switch (action) {
       case 'open-ai':
@@ -1593,6 +1604,7 @@
       case 'toggle-music':
         state.musicEnabled = !state.musicEnabled;
         window.GameAudio.setMusicEnabled(state.musicEnabled);
+        window.GameAudio.playSfx('tap');
         savePrefs();
         render();
         break;
@@ -1685,7 +1697,27 @@
         break;
       }
     }
-  });
+  }
+
+  const appRoot = document.getElementById('app');
+  if (appRoot) {
+    // Zero-latency reflex stop for Koalemos Wheel of Fate
+    appRoot.addEventListener('pointerdown', (e) => {
+      const el = resolveActionElement(e);
+      if (el && el.getAttribute('data-action') === 'stop-wheel') {
+        e.preventDefault();
+        dispatchAction(el);
+      }
+    });
+
+    // Primary delegated click handler on #app (all interactive items are native <button> elements)
+    appRoot.addEventListener('click', (e) => {
+      const el = resolveActionElement(e);
+      if (el) {
+        dispatchAction(el);
+      }
+    });
+  }
 
   render();
 })();
