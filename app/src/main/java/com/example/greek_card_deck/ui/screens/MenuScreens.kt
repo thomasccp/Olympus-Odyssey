@@ -1412,9 +1412,12 @@ fun FeedbackDialog(
             appendLine("Feedback:")
             appendLine(message.trim().ifEmpty { "(No written message attached)" })
             if (includeDeviceInfo) {
+                val appVersion = runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                }.getOrNull() ?: "1.2.1"
                 appendLine()
                 appendLine("--- Diagnostics ---")
-                appendLine("App: Olympus Odyssey v1.2.0")
+                appendLine("App: Olympus Odyssey v$appVersion")
                 appendLine(
                     "Device: ${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL} " +
                         "(Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT})"
