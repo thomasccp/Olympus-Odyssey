@@ -893,23 +893,34 @@
       const card = hand[index];
       if (card) {
         const atkSummary = card.attacks.map((a) => window.formatAttackLabel(a)).join('  •  ');
+        const abilityBadge = card.passive
+          ? card.passive.badge
+          : card.special
+            ? card.special.badge
+            : null;
         modals.push(`
           <div class="modal-backdrop" onclick="" data-action="cancel-preview">
-            <div class="modal-card" style="align-items:center;text-align:center;">
-              <div class="modal-title">${player === 'P1' ? 'Player 1' : 'Player 2'} — Deploy ${esc(card.name)}?</div>
-              <div class="modal-sub">${esc(card.title)}</div>
-              <img class="preview-big-card" src="${esc(card.image)}" alt="${esc(card.name)}" />
-              <div style="font-size:12.5px;color:var(--cream);font-weight:700;">
-                HP: ${card.maxHp}  •  ${esc(atkSummary)}
+            <div class="modal-card card-inspect-modal">
+              <div class="card-inspect-head">
+                <div class="modal-title">${player === 'P1' ? 'Player 1' : 'Player 2'} — Deploy ${esc(card.name)}?</div>
+                <div class="modal-sub">${esc(card.title)}</div>
               </div>
-              ${
-                card.passive || card.special
-                  ? `<div class="ability-pill">${esc(card.passive ? card.passive.badge : card.special.badge)}</div>`
-                  : ''
-              }
-              <div class="btn-row" style="width:100%;">
-                <button type="button" class="btn-outline" data-action="cancel-preview">← Back</button>
-                <button type="button" class="btn-gold" data-action="confirm-preview">✓ Confirm Card</button>
+              <div class="card-inspect-media">
+                <img class="preview-big-card" src="${esc(card.image)}" alt="${esc(card.name)}" />
+              </div>
+              <div class="card-inspect-info">
+                <div class="card-inspect-stats">
+                  HP: ${card.maxHp}  •  ${esc(atkSummary)}
+                </div>
+                ${
+                  abilityBadge
+                    ? `<div class="ability-pill card-inspect-pill">${esc(abilityBadge)}</div>`
+                    : ''
+                }
+                <div class="btn-row" style="width:100%;">
+                  <button type="button" class="btn-outline" data-action="cancel-preview">← Back</button>
+                  <button type="button" class="btn-gold" data-action="confirm-preview">✓ Confirm Card</button>
+                </div>
               </div>
             </div>
           </div>
@@ -922,14 +933,34 @@
       const card = state.inspectedPlayer === 'P1' ? state.p1Card : state.p2Card;
       if (card) {
         const atkSummary = card.attacks.map((a) => window.formatAttackLabel(a)).join('  •  ');
+        const abilityBadge = card.passive
+          ? card.passive.badge
+          : card.special
+            ? card.isSpecialPowerUsed
+              ? card.special.usedBadge
+              : card.special.badge
+            : null;
         modals.push(`
           <div class="modal-backdrop" onclick="" data-action="close-inspect">
-            <div class="modal-card" style="align-items:center;text-align:center;">
-              <div class="modal-title">${esc(card.name)} — ♥ ${card.hp}/${card.maxHp}</div>
-              <div class="modal-sub">${esc(card.title)}</div>
-              <img class="preview-big-card" src="${esc(card.image)}" alt="${esc(card.name)}" />
-              <div style="font-size:12.5px;color:var(--cream);font-weight:700;">${esc(atkSummary)}</div>
-              <button type="button" class="btn-gold" style="width:100%;" data-action="close-inspect">Back to Battle</button>
+            <div class="modal-card card-inspect-modal">
+              <div class="card-inspect-head">
+                <div class="modal-title">${esc(card.name)} — ♥ ${card.hp}/${card.maxHp}</div>
+                <div class="modal-sub">${esc(card.title)}</div>
+              </div>
+              <div class="card-inspect-media">
+                <img class="preview-big-card" src="${esc(card.image)}" alt="${esc(card.name)}" />
+              </div>
+              <div class="card-inspect-info">
+                <div class="card-inspect-stats">${esc(atkSummary)}</div>
+                ${
+                  abilityBadge
+                    ? `<div class="ability-pill card-inspect-pill">${esc(abilityBadge)}</div>`
+                    : ''
+                }
+                <div class="btn-row" style="width:100%;">
+                  <button type="button" class="btn-gold" data-action="close-inspect">Back to Battle</button>
+                </div>
+              </div>
             </div>
           </div>
         `);
@@ -1446,17 +1477,22 @@
     const stars = '★'.repeat(state.feedbackRating) + '☆'.repeat(5 - state.feedbackRating);
     const cat = cleanTopics[state.feedbackCategory] || 'General Feedback';
     const subject = `[Olympus Odyssey Web/iOS] ${cat} (${stars})`;
-    const body = [
+    const rawMsg = (state.feedbackMessage || '').trim() || '(No written message attached)';
+    const lines = [
       `Rating: ${stars} (${state.feedbackRating}/5)`,
       `Category: ${cat}`,
       '',
       'Feedback:',
-      (state.feedbackMessage || '').trim() || '(No written message attached)',
+      ...rawMsg.split(/\r?\n/),
       '',
       '--- Diagnostics ---',
       `Platform: Web / PWA (${navigator.platform || 'Mobile'})`
-    ].join('\n');
-    return { subject, body };
+    ];
+    const body = lines.join('\n');
+    // RFC 6068 requires CRLF (\r\n -> %0D%0A) for mailto: line breaks on iOS Safari / Apple Mail,
+    // and a space on blank lines prevents HTML-backed mobile mail composers from collapsing paragraphs.
+    const mailtoBody = lines.map((line) => (line === '' ? ' ' : line)).join('\r\n');
+    return { subject, body, mailtoBody };
   }
 
   function resolveActionElement(event) {
@@ -1674,8 +1710,15 @@
         break;
       case 'send-email-feedback': {
         window.GameAudio.playSfx('tap');
-        const { subject, body } = buildFeedbackPayload();
-        window.location.href = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        const { subject, mailtoBody } = buildFeedbackPayload();
+        const mailtoUrl =
+          `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(subject)}` +
+          `&body=${encodeURIComponent(mailtoBody)}`;
+        if (typeof window.__interceptMailto === 'function') {
+          window.__interceptMailto(mailtoUrl);
+        } else {
+          window.location.href = mailtoUrl;
+        }
         state.showFeedback = false;
         render();
         break;
