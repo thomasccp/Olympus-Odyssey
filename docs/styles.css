@@ -439,6 +439,7 @@ body {
 
 .player-zone {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   background: rgba(16, 12, 9, 0.76);
   border: 1.2px solid rgba(212, 175, 55, 0.34);
@@ -477,7 +478,9 @@ body {
 /* Hand Selection Strip */
 .hand-strip-wrap {
   flex: 1;
+  min-width: 0;
   min-height: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -492,7 +495,51 @@ body {
   margin-bottom: 5px;
 }
 
+.hint-desktop {
+  display: none;
+}
+
+.hand-strip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.hand-scroll-arrow {
+  display: none;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 56px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1.2px solid rgba(212, 175, 55, 0.65);
+  background: linear-gradient(180deg, rgba(38, 29, 19, 0.95), rgba(18, 13, 8, 0.98));
+  color: var(--gold-highlight);
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 800;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.hand-scroll-arrow:hover {
+  border-color: var(--gold-highlight);
+  background: linear-gradient(180deg, rgba(56, 42, 24, 0.98), rgba(26, 19, 11, 0.99));
+}
+
+.hand-scroll-arrow:active {
+  transform: scale(0.93);
+}
+
 .hand-strip {
+  flex: 1;
+  min-width: 0;
   display: flex;
   gap: 9px;
   overflow-x: auto;
@@ -503,6 +550,52 @@ body {
 
 .hand-strip::-webkit-scrollbar {
   display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hint-touch {
+    display: none;
+  }
+
+  .hint-desktop {
+    display: inline;
+  }
+
+  .hand-scroll-arrow {
+    display: flex;
+  }
+
+  .hand-strip {
+    cursor: grab;
+    padding-bottom: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(212, 175, 55, 0.55) rgba(18, 13, 8, 0.45);
+  }
+
+  .hand-strip::-webkit-scrollbar {
+    display: block;
+    height: 6px;
+  }
+
+  .hand-strip::-webkit-scrollbar-track {
+    background: rgba(18, 13, 8, 0.45);
+    border-radius: 999px;
+  }
+
+  .hand-strip::-webkit-scrollbar-thumb {
+    background: rgba(212, 175, 55, 0.55);
+    border-radius: 999px;
+  }
+
+  .hand-strip::-webkit-scrollbar-thumb:hover {
+    background: var(--gold-highlight);
+  }
+
+  .hand-strip.dragging,
+  .hand-strip.dragging .hand-card-thumb,
+  .hand-strip.dragging .revive-card-btn {
+    cursor: grabbing;
+  }
 }
 
 .hand-card-thumb {

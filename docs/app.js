@@ -69,6 +69,7 @@
   let turnTimer = null;
   let damageTimer = null;
   let toastTimer = null;
+  let stripScrollOffsets = {};
 
   // Wheel animation state
   let wheelAnimId = null;
@@ -131,6 +132,7 @@
 
   function resetToMainMenu() {
     clearTimers();
+    stripScrollOffsets = {};
     Object.assign(state, {
       gameState: 'PRE_GAME',
       gameMode: null,
@@ -160,6 +162,7 @@
 
   function startNewMatch(mode, difficulty = 'NORMAL') {
     clearTimers();
+    stripScrollOffsets = {};
     const { p1Hand, p2Hand } = window.createShuffledHands();
     Object.assign(state, {
       gameMode: mode,
@@ -736,17 +739,24 @@
       } else {
         bodyHtml = `
           <div class="hand-strip-wrap">
-            <div class="hand-hint">❖ SWIPE &amp; TAP A CARD TO INSPECT ❖</div>
-            <div class="hand-strip">
-              ${hand
-                .map(
-                  (c, idx) => `
-                <button type="button" class="hand-card-thumb" data-action="preview-hand" data-player="${player}" data-idx="${idx}">
-                  <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" />
-                </button>
-              `
-                )
-                .join('')}
+            <div class="hand-hint">
+              <span class="hint-touch">❖ SWIPE &amp; TAP A CARD TO INSPECT ❖</span>
+              <span class="hint-desktop">❖ SCROLL, DRAG OR USE ‹ › • CLICK A CARD TO INSPECT ❖</span>
+            </div>
+            <div class="hand-strip-row">
+              <button type="button" class="hand-scroll-arrow" data-action="scroll-strip" data-dir="-1" aria-label="Scroll cards left">‹</button>
+              <div class="hand-strip" data-strip-id="${player}">
+                ${hand
+                  .map(
+                    (c, idx) => `
+                  <button type="button" class="hand-card-thumb" data-action="preview-hand" data-player="${player}" data-idx="${idx}">
+                    <img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy" />
+                  </button>
+                `
+                  )
+                  .join('')}
+              </div>
+              <button type="button" class="hand-scroll-arrow" data-action="scroll-strip" data-dir="1" aria-label="Scroll cards right">›</button>
             </div>
           </div>
         `;
@@ -980,19 +990,23 @@
               </div>
               <button type="button" class="close-circle" data-action="close-revive">✕</button>
             </div>
-            <div class="hand-strip" style="padding:8px 2px;">
-              ${grave
-                .map(
-                  (c, idx) => `
-                <button type="button" class="revive-card-btn" data-action="pick-revive" data-idx="${idx}">
-                  <div class="hand-card-thumb" style="width:94px;border-color:#ce93d8;">
-                    <img src="${esc(c.image)}" alt="${esc(c.name)}" />
-                  </div>
-                  <div style="font-size:11.5px;color:var(--gold-highlight);font-weight:700;margin-top:4px;">${esc(c.name)}</div>
-                </button>
-              `
-                )
-                .join('')}
+            <div class="hand-strip-row">
+              <button type="button" class="hand-scroll-arrow" data-action="scroll-strip" data-dir="-1" aria-label="Scroll fallen cards left">‹</button>
+              <div class="hand-strip" data-strip-id="revive" style="padding:8px 2px;">
+                ${grave
+                  .map(
+                    (c, idx) => `
+                  <button type="button" class="revive-card-btn" data-action="pick-revive" data-idx="${idx}">
+                    <div class="hand-card-thumb" style="width:94px;border-color:#ce93d8;">
+                      <img src="${esc(c.image)}" alt="${esc(c.name)}" />
+                    </div>
+                    <div style="font-size:11.5px;color:var(--gold-highlight);font-weight:700;margin-top:4px;">${esc(c.name)}</div>
+                  </button>
+                `
+                  )
+                  .join('')}
+              </div>
+              <button type="button" class="hand-scroll-arrow" data-action="scroll-strip" data-dir="1" aria-label="Scroll fallen cards right">›</button>
             </div>
           </div>
         </div>
@@ -1439,13 +1453,26 @@
       ? `<div class="toast-banner">${esc(state.toastText)}</div>`
       : '';
 
+    root.querySelectorAll('.hand-strip[data-strip-id]').forEach((strip) => {
+      const id = strip.getAttribute('data-strip-id');
+      if (id) stripScrollOffsets[id] = strip.scrollLeft;
+    });
+
     root.innerHTML = screenHtml + renderModals() + toastHtml;
+
+    root.querySelectorAll('.hand-strip[data-strip-id]').forEach((strip) => {
+      const id = strip.getAttribute('data-strip-id');
+      if (id && stripScrollOffsets[id] != null) {
+        strip.scrollLeft = stripScrollOffsets[id];
+      }
+    });
 
     if (window.GameAudio.shouldUseIosSwitchOverlay && window.GameAudio.shouldUseIosSwitchOverlay()) {
       root.querySelectorAll('button[data-action]').forEach((btn) => {
         const act = btn.getAttribute('data-action');
         if (
           act === 'stop-wheel' ||
+          act === 'scroll-strip' ||
           act === 'send-email-feedback' ||
           act === 'copy-feedback' ||
           act === 'share-victory'
@@ -1563,6 +1590,17 @@
         state.isHandRevealedInPvp = true;
         render();
         break;
+      case 'scroll-strip': {
+        window.GameAudio.playSfx('tap');
+        const dir = Number(el.getAttribute('data-dir')) || 1;
+        const row = el.closest('.hand-strip-row');
+        const strip = row ? row.querySelector('.hand-strip') : null;
+        if (strip) {
+          const step = Math.max(180, Math.round(strip.clientWidth * 0.68));
+          strip.scrollBy({ left: dir * step, behavior: 'smooth' });
+        }
+        break;
+      }
       case 'preview-hand':
         window.GameAudio.playSfx('tap');
         state.pendingSelection = {
@@ -1768,17 +1806,101 @@
 
   const appRoot = document.getElementById('app');
   if (appRoot) {
-    // Zero-latency reflex stop for Koalemos Wheel of Fate
+    let stripDrag = null;
+    let suppressStripClickUntil = 0;
+
+    // Desktop mouse wheel -> horizontal scroll inside .hand-strip
+    appRoot.addEventListener(
+      'wheel',
+      (e) => {
+        const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+        const strip = target ? target.closest('.hand-strip') : null;
+        if (!strip || strip.scrollWidth <= strip.clientWidth) return;
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+          e.preventDefault();
+          const deltaPx =
+            e.deltaMode === 1
+              ? e.deltaY * 28
+              : e.deltaMode === 2
+                ? e.deltaY * strip.clientWidth
+                : e.deltaY;
+          strip.scrollLeft += deltaPx;
+        }
+      },
+      { passive: false }
+    );
+
+    // Prevent native ghost image/button drag when panning .hand-strip with a mouse
+    appRoot.addEventListener('dragstart', (e) => {
+      const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+      if (target && target.closest('.hand-strip')) {
+        e.preventDefault();
+      }
+    });
+
+    // Zero-latency reflex stop for Koalemos Wheel of Fate + desktop mouse drag-to-scroll setup
     appRoot.addEventListener('pointerdown', (e) => {
       const el = resolveActionElement(e);
       if (el && el.getAttribute('data-action') === 'stop-wheel') {
         e.preventDefault();
         dispatchAction(el);
+        return;
+      }
+      if (e.pointerType === 'mouse' && e.button === 0) {
+        const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+        const strip = target ? target.closest('.hand-strip') : null;
+        if (strip && strip.scrollWidth > strip.clientWidth) {
+          stripDrag = {
+            strip,
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startScrollLeft: strip.scrollLeft,
+            moved: false
+          };
+        }
       }
     });
 
+    window.addEventListener('pointermove', (e) => {
+      if (!stripDrag || e.pointerId !== stripDrag.pointerId) return;
+      const dx = e.clientX - stripDrag.startX;
+      if (!stripDrag.moved && Math.abs(dx) > 6) {
+        stripDrag.moved = true;
+        stripDrag.strip.classList.add('dragging');
+        try {
+          stripDrag.strip.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+      if (stripDrag.moved) {
+        e.preventDefault();
+        stripDrag.strip.scrollLeft = stripDrag.startScrollLeft - dx;
+      }
+    });
+
+    const endStripDrag = (e) => {
+      if (!stripDrag || e.pointerId !== stripDrag.pointerId) return;
+      const wasMoved = stripDrag.moved;
+      stripDrag.strip.classList.remove('dragging');
+      try {
+        if (stripDrag.strip.hasPointerCapture(e.pointerId)) {
+          stripDrag.strip.releasePointerCapture(e.pointerId);
+        }
+      } catch (_) {}
+      stripDrag = null;
+      if (wasMoved) {
+        suppressStripClickUntil = performance.now() + 120;
+      }
+    };
+    window.addEventListener('pointerup', endStripDrag);
+    window.addEventListener('pointercancel', endStripDrag);
+
     // Primary delegated click handler on #app
     appRoot.addEventListener('click', (e) => {
+      if (performance.now() < suppressStripClickUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const el = resolveActionElement(e);
       if (!el) return;
       // If tap landed on an iOS haptic <label> overlay, let the click finish dispatching

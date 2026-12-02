@@ -32,14 +32,14 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <div id="app"></div>
 
-  <script src="./audio.js?v=7"></script>
-  <script src="./cards.js?v=7"></script>
-  <script src="./app.js?v=7"></script>
+  <script src="./audio.js?v=8"></script>
+  <script src="./cards.js?v=8"></script>
+  <script src="./app.js?v=8"></script>
   <script>
     if ('serviceWorker' in navigator) {
       const hadController = Boolean(navigator.serviceWorker.controller);
@@ -52,7 +52,7 @@
       });
       window.addEventListener('load', () => {
         navigator.serviceWorker
-          .register('./sw.js?v=7', { updateViaCache: 'none' })
+          .register('./sw.js?v=8', { updateViaCache: 'none' })
           .then((reg) => reg.update().catch(() => {}))
           .catch(() => {});
       });
