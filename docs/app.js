@@ -16,6 +16,14 @@
     (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
     window.navigator.standalone === true;
 
+  const uaString = navigator.userAgent || '';
+  const isIosBrowse =
+    /iP(hone|od|ad)/i.test(uaString) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isInAppBrowser =
+    /FBAN|FBAV|FB_IAB|MessengerForiOS|LightSpeed|Instagram|Line\/|KAKAOTALK|Twitter|TikTok|BytedanceWebview|musical_ly|aweme|MicroMessenger|WhatsApp|Barcelona|LinkedInApp|Snapchat/i.test(uaString) ||
+    (isIosBrowse && !isStandalone && !/Safari\/|CriOS|FxiOS|EdgiOS|OPiOS/i.test(uaString));
+
   const state = {
     gameState: 'PRE_GAME', // PRE_GAME | DIFFICULTY_SELECTION | MUSEUM | PLAYER1_SELECT_CARD | PLAYER2_SELECT_CARD | PLAYER1_TURN | PLAYER2_TURN | ROUND_PROCESSING | GAME_OVER
     gameMode: null, // 'PVP' | 'AI'
@@ -1226,6 +1234,7 @@
 
     // 8. iPhone Add to Home Screen Guide
     if (state.showInstallGuide) {
+      const stepOffset = isInAppBrowser ? 1 : 0;
       modals.push(`
         <div class="modal-backdrop" onclick="" data-action="close-install">
           <div class="modal-card">
@@ -1236,14 +1245,24 @@
               </div>
               <button type="button" class="close-circle" data-action="close-install">✕</button>
             </div>
-            <div class="codex-card">
+            ${
+              isInAppBrowser
+                ? `<div class="codex-card">
               <div class="codex-step-num">1</div>
               <div style="font-size:12.5px;line-height:1.45;">
-                In <strong>Safari</strong>, tap the <strong>Share</strong> button <span style="color:var(--gold-highlight);font-weight:800;">[⬆]</span> at the bottom of the screen.
+                You are in an in-app browser &mdash; tap <strong>•••</strong> (at the top or bottom) and choose <strong>Open in external browser</strong> (or <strong>Open in browser</strong>).
+              </div>
+            </div>`
+                : ''
+            }
+            <div class="codex-card">
+              <div class="codex-step-num">${1 + stepOffset}</div>
+              <div style="font-size:12.5px;line-height:1.45;">
+                In your browser (<strong>Safari</strong>, <strong>Chrome</strong>, etc.), tap the <strong>Share</strong> button <span style="color:var(--gold-highlight);font-weight:800;">[⬆]</span> in the top or bottom bar (or inside <strong>•••</strong> / <strong>≡</strong>).
               </div>
             </div>
             <div class="codex-card">
-              <div class="codex-step-num">2</div>
+              <div class="codex-step-num">${2 + stepOffset}</div>
               <div style="font-size:12.5px;line-height:1.45;">
                 Scroll down and tap <strong>"Add to Home Screen"</strong>, then tap <strong>Add</strong>.
               </div>

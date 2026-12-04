@@ -1,6 +1,6 @@
 {
   "name": "Olympus Odyssey",
-  "short_name": "Olympus",
+  "short_name": "Olympus Odyssey",
   "description": "Greek Mythology Turn-Based Card Battler — Command 17 Olympian Gods, Heroes & Monsters.",
   "start_url": "./index.html",
   "scope": "./",

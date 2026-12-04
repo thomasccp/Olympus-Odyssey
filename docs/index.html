@@ -31,15 +31,15 @@
 
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="manifest" href="./manifest.webmanifest?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=14" />
 </head>
 <body>
   <div id="app"></div>
 
-  <script src="./audio.js?v=8"></script>
-  <script src="./cards.js?v=8"></script>
-  <script src="./app.js?v=8"></script>
+  <script src="./audio.js?v=14"></script>
+  <script src="./cards.js?v=14"></script>
+  <script src="./app.js?v=14"></script>
   <script>
     if ('serviceWorker' in navigator) {
       const hadController = Boolean(navigator.serviceWorker.controller);
@@ -52,7 +52,7 @@
       });
       window.addEventListener('load', () => {
         navigator.serviceWorker
-          .register('./sw.js?v=8', { updateViaCache: 'none' })
+          .register('./sw.js?v=14', { updateViaCache: 'none' })
           .then((reg) => reg.update().catch(() => {}))
           .catch(() => {});
       });
@@ -92,31 +92,40 @@
   <div class="oo-row">
     <div class="oo-icon">Ω</div>
     <div id="oo-install-text"></div>
-    <button class="oo-close" aria-label="Dismiss" onclick="document.getElementById('oo-install-banner').style.display='none';localStorage.setItem('oo-install-dismissed','1')">&times;</button>
+    <button class="oo-close" aria-label="Dismiss" onclick="document.getElementById('oo-install-banner').style.display='none';try{sessionStorage.setItem('oo-install-dismissed','1');}catch(e){}">&times;</button>
   </div>
 </div>
 
 <script>
 (function () {
   var ua = navigator.userAgent || '';
-  var isIOS = /iP(hone|od|ad)/.test(ua) ||
+  var isIOS = /iP(hone|od|ad)/i.test(ua) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var inStandalone = window.navigator.standalone === true ||
-    window.matchMedia('(display-mode: standalone)').matches;
-  var dismissed = localStorage.getItem('oo-install-dismissed') === '1';
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  var dismissed = false;
+  try {
+    localStorage.removeItem('oo-install-dismissed');
+    dismissed = sessionStorage.getItem('oo-install-dismissed') === '1';
+  } catch (e) {}
   if (!isIOS || inStandalone || dismissed) return;
 
   var shareSvg = '<svg class="oo-share" viewBox="0 0 24 24" fill="none" stroke="#ffd75e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
   var text = document.getElementById('oo-install-text');
-  var inAppBrowser = /FBAN|FBAV|Instagram|Line\/|KAKAOTALK|Twitter|TikTok/.test(ua);
+  var isKnownInApp = /FBAN|FBAV|FB_IAB|MessengerForiOS|LightSpeed|Instagram|Line\/|KAKAOTALK|Twitter|TikTok|BytedanceWebview|musical_ly|aweme|MicroMessenger|WhatsApp|Barcelona|LinkedInApp|Snapchat/i.test(ua);
+  var isCustomIOSWebView = isIOS && !inStandalone && !/Safari\/|CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+  var inAppBrowser = isKnownInApp || isCustomIOSWebView;
+  var isFacebook = /FBAN|FBAV|FB_IAB|MessengerForiOS|LightSpeed/i.test(ua);
 
   if (inAppBrowser) {
     text.innerHTML = '<b>Add Olympus Odyssey to your Home Screen</b><br>' +
-      'You are in Facebook&rsquo;s browser &mdash; tap <b>&bull;&bull;&bull;</b> at the bottom, ' +
-      'then <b>Open in Safari</b>, then ' + shareSvg + ' <b>Share</b> &rarr; <b>Add to Home Screen</b>.';
+      'You are in ' + (isFacebook ? 'Facebook&rsquo;s' : 'an in-app') +
+      ' browser &mdash; tap <b>&bull;&bull;&bull;</b> (at the top or bottom), ' +
+      'choose <b>Open in external browser</b> (or <b>Open in browser</b>), then tap ' +
+      shareSvg + ' <b>Share</b> &rarr; <b>Add to Home Screen</b>.';
   } else {
     text.innerHTML = '<b>Add Olympus Odyssey to your Home Screen</b><br>' +
-      'Tap ' + shareSvg + ' <b>Share</b> in Safari, then <b>Add to Home Screen</b>.';
+      'Tap ' + shareSvg + ' <b>Share</b> (top or bottom bar, or inside <b>&bull;&bull;&bull;</b> / <b>&equiv;</b>), then <b>Add to Home Screen</b>.';
   }
   document.getElementById('oo-install-banner').style.display = 'block';
 })();

@@ -164,7 +164,7 @@ Each match shuffles **2 copies** of every template below (**34 cards total**, **
 - **Desktop Mouse / Cursor Support (`app.js`, `styles.css`):**
   - On desktop pointers (`@media (hover: hover) and (pointer: fine)`), horizontal card strips (`.hand-strip` in hand selection and Hades's Underworld Revival) support vertical mouse-wheel-to-horizontal scrolling, grab-and-drag panning (`pointerType === 'mouse'` with accidental-click suppression), `‹` / `›` scroll arrow buttons, a thin gold scrollbar, and preserved `scrollLeft` across modal previews, while keeping mobile touch screens completely unchanged.
 - **Cache Versioning (`sw.js`, `index.html`):**
-  - `sw.js` (`olympus-odyssey-pwa-v8`) uses **network-first** caching (falling back to cache offline) for HTML/CSS/JS/manifest and **cache-first** for static `.webp`/`.png` artwork. Whenever files in `docs/` are updated, increment `?v=<N>` in `index.html` and `PRECACHE_URLS` / `CACHE_NAME` in `sw.js` so installed Home Screen apps refresh cleanly.
+  - `sw.js` (`olympus-odyssey-pwa-v14`) uses **network-first** caching (falling back to cache offline) for HTML/CSS/JS/manifest and **cache-first** for static `.webp`/`.png` artwork. Whenever files in `docs/` are updated, increment `?v=<N>` in `index.html` and `PRECACHE_URLS` / `CACHE_NAME` in `sw.js` so installed Home Screen apps refresh cleanly.
 - **GitHub Pages Deployment:** In GitHub repository **Settings → Pages**, set **Source** to **Deploy from a branch** → branch `master` → folder `/docs`. Players on iPhone can open `https://thomasccp.github.io/Olympus-Odyssey/` in Safari and tap **Share → Add to Home Screen** for full-screen offline play.
 
 ---
